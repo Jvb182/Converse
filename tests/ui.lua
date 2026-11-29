@@ -85,6 +85,28 @@ check(t.status=="Replied","real outgoing event marks Replied")
 C.HandleEvent("CHAT_MSG_WHISPER","Thanks","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,46)
 check(#t.messages==2,"reply joins thread")
 C.ToggleInbox("buyer-other"); check(C.inbox:IsShown(),"open selected conversation")
+-- Reproduce the real Inbox > Settings click: only one main view may draw.
+local function click(parent,caption)
+    for _,widget in ipairs(all) do
+        if widget.parent==parent and widget.label and widget.label:GetText()==caption then
+            widget.scripts.OnClick(widget); return
+        end
+    end
+    error("Missing button: "..caption)
+end
+C.inboxFilter="New"
+click(C.inbox,"Settings")
+check(C.settings:IsShown() and not C.inbox:IsShown() and not C.wizard:IsShown(),"settings replaces inbox rather than drawing over it")
+click(C.settings,"Inbox")
+check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),"settings Inbox button restores one clean view")
+check(C.selected=="buyer-other" and C.inboxFilter=="New","settings roundtrip retains conversation and filter")
+C.inboxFilter="All"
+C.ShowSetup(1)
+check(C.wizard:IsShown() and not C.inbox:IsShown() and not C.settings:IsShown(),"setup replaces other main views")
+SlashCmdList.CONVERSE("settings")
+check(C.settings:IsShown() and not C.inbox:IsShown() and not C.wizard:IsShown(),"settings command leaves setup cleanly")
+C.minimap.scripts.OnClick(C.minimap,"LeftButton")
+check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),"minimap inbox replaces settings")
 C.HandleEvent("CHAT_MSG_CHANNEL","WTB Arcanite xmute","Buyer-Other","", "Trade",nil,nil,nil,nil,"Trade",nil,44)
 check(#C.session.order==1,"event duplicate no extra person")
 local before=#C.session.order; C.OpenSettings("Test & Help")

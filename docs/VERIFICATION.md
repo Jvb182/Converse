@@ -1,4 +1,4 @@
-# Converse 0.1.0 verification
+# Converse 0.1.1 verification
 
 ## Client evidence
 
@@ -18,7 +18,13 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **138 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 71 mocked UI/runtime checks, and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **144 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 77 mocked UI/runtime checks, and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.1.1 navigation correction
+
+The owner's in-game 0.1.0 screenshot showed inbox labels and controls drawing over Settings. Both sibling windows remained visible in the same frame stratum. Main-view navigation now hides the previous inbox, settings, or setup view before showing the next. Settings has an Inbox return button; the selected conversation and filter survive that round trip. Hiding settings still commits focused edits.
+
+Six new mocked regressions exercise the actual Settings and Inbox buttons, setup switching, slash-command navigation, and minimap navigation. A fresh in-game check of 0.1.1 is still required to confirm the visual correction.
 
 ## In-game smoke test (requires a player session)
 
@@ -35,4 +41,4 @@ Release result: **138 checks passed under Lua 5.1**: 48 matcher/event-engine che
 
 ## Current observation boundary
 
-No live in-game Converse result is claimed. Client compatibility references come from installed files; behavioral verification uses the actual shipped Lua with mocked WoW APIs. The checklist above remains for the owner's local testing session.
+The owner's screenshot establishes the 0.1.0 window overlap. The 0.1.1 correction has offline regression coverage; its live appearance has not been observed. Other client compatibility references come from installed files, and behavioral verification uses the actual shipped Lua with mocked WoW APIs. The checklist above remains for the owner's local testing session.

@@ -12,6 +12,8 @@ Converse works on its own. It owns its windows and leaves Blizzard, FlareUI, and
 
 Whispers and character-name mentions work without offering a service. Setup can be skipped and replayed from settings. No keybinding is taken automatically.
 
+Settings replaces the inbox while you configure Converse. Use the **Inbox** button to return to your selected conversation; setup also opens as its own main view.
+
 ## Conversations and attention
 
 The inbox groups session messages by player, including realm when supplied. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.

@@ -205,8 +205,16 @@ function C.RenderSettings(category)
     else tester(b) end
     finishBody(b)
 end
+-- These are alternative main views, not overlapping dialogs. Hiding the old
+-- view also commits focused edits through its OnHide handler.
+local function showPanel(panel)
+    for _,other in ipairs({C.inbox,C.settings,C.wizard}) do
+        if other~=panel and other:IsShown() then other:Hide() end
+    end
+    panel:Show()
+end
 function C.OpenSettings(category)
-    C.settings:Show(); C.RenderSettings(category)
+    showPanel(C.settings); C.RenderSettings(category)
 end
 function C.RefreshInbox()
     if not C.inbox or not C.inbox:IsShown() then return end
@@ -243,11 +251,13 @@ function C.RefreshInbox()
     finishBody(d)
 end
 function C.ToggleInbox(key)
-    if key then C.selected=key; C.inbox:Show() else C.inbox:SetShown(not C.inbox:IsShown()) end
+    if C.inbox:IsShown() and not key then C.inbox:Hide(); return end
+    if key then C.selected=key end
+    showPanel(C.inbox)
     C.RefreshInbox()
 end
 function C.ShowSetup(page)
-    C.setupPage=page or 1; C.wizard:Show(); local b=C.wizard.body; clear(b)
+    C.setupPage=page or 1; showPanel(C.wizard); local b=C.wizard.body; clear(b)
     C.wizard.progress:SetText("SETUP  "..C.setupPage.." / 4  -  "..({"Welcome","Your space","Optional services","Try it"})[C.setupPage])
     if C.setupPage==1 then
         label(b,"Welcome to Converse")
@@ -295,6 +305,7 @@ function C.CreateUI()
     inbox.people=canvas(inbox,224,420,22,-120); inbox.detail=canvas(inbox,530,420,264,-120); inbox:Hide()
     local settings=frame("Frame",UIParent,820,600); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings)
     text(settings,"Converse / Settings",22,-20,550,22); text(settings,"Changes save automatically. Scroll the panel for more options.",22,-52,650,12)
+    button(settings,"Inbox",600,-18,100,function() C.ToggleInbox() end)
     button(settings,"Close",710,-18,90,function() settings:Hide() end)
     settings.tabs={}; for i,cat in ipairs({"Conversations","Attention","Services","Appearance","Test & Help"}) do settings.tabs[cat]=button(settings,cat,20,-92-(i-1)*40,160,function() C.RenderSettings(cat) end) end
     settings.body=canvas(settings,590,470,208,-92); settings:SetScript("OnHide",function() flushEdits(settings.body) end); settings:Hide()
