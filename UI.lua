@@ -60,30 +60,28 @@ local function headline(item)
     if item.kind=="summary" then return "Catch up after combat" end
     return "A conversation is waiting"
 end
-function C.RefreshFocus()
-    if not C.focus then return end
-    local f=C.focus; local item=C.preview or C.session.current
-    if not item then f:Hide(); C.focusItem=nil; return end
-    if C.focusItem~=item then C.focusItem=item; C.focusElapsed=0 end
+local function renderCard(f,item,preview,embedded)
+    if not item then f:Hide(); if not embedded then C.focusItem=nil end; return end
+    if not embedded and C.focusItem~=item then C.focusItem=item; C.focusElapsed=0 end
     f:SetWidth(C.db.width); f:SetHeight(C.db.showOriginal and 212 or 160); f:SetAlpha(1)
     if C.StyleFrame then C.StyleFrame(f,"card") else f:SetBackdropColor(0.045,0.06,0.08,C.db.opacity) end
-    f:SetFrameStrata(C.preview and "TOOLTIP" or "HIGH")
-    applyFocusPosition()
+    if not embedded then f:SetFrameStrata(preview and "TOOLTIP" or "HIGH"); applyFocusPosition() end
     local palette=C.Palette and C.Palette()
     local rgb=item.kind=="warning" and (palette and palette.warning or {1,0.35,0.30}) or item.kind=="strong" and (palette and palette.strong or colors.gold) or palette and palette.accent or colors[C.db.accent] or colors.teal
     f:SetBackdropBorderColor(rgb[1],rgb[2],rgb[3],1)
     f.icon:SetTexture(item.service and item.service.icon or "Interface\\Icons\\INV_Misc_Note_01")
     f.sender:SetText(item.sender); f.sender:SetWidth(C.db.width-100)
     local style=C.db.popupStyle or "Glass"
-    local category=C.preview and "STYLE PREVIEW" or item.kind=="strong" and "SERVICE REQUEST" or item.kind=="warning" and "RAID WARNING" or item.kind=="mention" and "MENTION" or item.kind=="summary" and "CATCH UP" or "NEW MESSAGE"
+    local category=preview and "STYLE PREVIEW" or item.kind=="strong" and "SERVICE REQUEST" or item.kind=="warning" and "RAID WARNING" or item.kind=="mention" and "MENTION" or item.kind=="summary" and "CATCH UP" or "NEW MESSAGE"
     f.category=category
     f.age:SetText(category.."  ·  "..age(item.time))
-    f.head:SetText(headline(item)); f.head:SetWidth(C.db.width-30)
+    f.head:SetText(embedded and "Sample conversation" or headline(item)); f.head:SetWidth(C.db.width-30)
+    f.footer:SetText(embedded and "Live sample · nothing is sent or saved" or "Full message and history in inbox")
     f.original:SetWidth(C.db.width-30); f.original:SetText(C.db.showOriginal and item.text or "")
     if C.StyleText then C.StyleText(f.head,"focus"); C.StyleText(f.original,"focus") end
     f.footer:SetShown(C.db.showOriginal and style~="Minimal")
-    f.whisper:SetShown(item.kind~="summary" and not C.preview)
-    f.view.label:SetText(C.preview and "Sample only" or "Open inbox")
+    f.whisper:SetShown(item.kind~="summary" and not preview)
+    f.view.label:SetText(preview and "Sample only" or "Open inbox")
     f.edge:SetVertexColor(rgb[1],rgb[2],rgb[3],1)
     f.edge:ClearAllPoints()
     if style=="Minimal" then f.edge:SetPoint("TOPLEFT",0,0); f.edge:SetSize(3,1000)
@@ -127,6 +125,9 @@ function C.RefreshFocus()
     f:SetHeight(y+actionHeight+16)
     if style=="Minimal" then f.edge:SetHeight(f:GetHeight()) end
     f:Show()
+end
+function C.RefreshFocus()
+    if C.focus then renderCard(C.focus,C.preview or C.session.current,C.preview~=nil,false) end
 end
 -- Pooled settings widgets keep repeated category changes bounded.
 local function canvas(parent,w,h,x,y)
@@ -246,23 +247,48 @@ end
 local function step(body,title,key,min,max,amount,fmt)
     local box=pooled(body,"step",function()
         local f=CreateFrame("Frame",nil,body); f:SetSize(body.width,32); f.caption=text(f,"",0,-7,body.width-110,13)
-        f.minus=button(f,"-",body.width-100,0,38,function() end); f.plus=button(f,"+",body.width-50,0,38,function() end); return f
+        f.minus=button(f,"-",0,-28,30,function() end); f.plus=button(f,"+",body.width-42,-28,30,function() end)
+        f.slider=CreateFrame("Slider",nil,f,"BackdropTemplate"); f.slider:SetPoint("TOPLEFT",40,-36); f.slider:SetSize(body.width-96,12)
+        f.slider:SetOrientation("HORIZONTAL"); f.slider:SetThumbTexture(white); f.slider:SetBackdrop({bgFile=white}); C.StyleFrame(f.slider,"rail")
+        local thumb=f.slider:GetThumbTexture(); if thumb then thumb:SetSize(12,20); thumb:SetVertexColor(0.65,0.72,0.74,1) end
+        return f
     end)
     box:ClearAllPoints(); box:SetPoint("TOPLEFT",0,body.y)
     local function update(delta)
         C.db[key]=math.max(min,math.min(max,C.db[key]+delta)); box.caption:SetText(title..": "..string.format(fmt or "%d",C.db[key]))
         if delta~=0 then changed() end
     end
-    box.minus:SetScript("OnClick",function() update(-amount) end); box.plus:SetScript("OnClick",function() update(amount) end); update(0)
-    local height=math.max(32,box.caption:GetStringHeight()+14); box:SetHeight(height)
+    box.caption:SetWidth(body.width-16)
+    box.slider.binding=true; box.slider:SetMinMaxValues(min,max); box.slider:SetValueStep(amount); box.slider:SetValue(C.db[key]); box.slider.binding=nil
+    box.slider:SetScript("OnValueChanged",function(self,value)
+        if self.binding then return end
+        local snapped=math.max(min,math.min(max,min+math.floor((value-min)/amount+0.5)*amount))
+        if math.abs(C.db[key]-snapped)>0.00001 then C.db[key]=snapped; update(0); changed() end
+    end)
+    box.minus:SetScript("OnClick",function() update(-amount); box.slider.binding=true; box.slider:SetValue(C.db[key]); box.slider.binding=nil end)
+    box.plus:SetScript("OnClick",function() update(amount); box.slider.binding=true; box.slider:SetValue(C.db[key]); box.slider.binding=nil end); update(0)
+    local height=64; box:SetHeight(height)
     body.y=body.y-height-(C.LayoutGap and C.LayoutGap(4,6) or 6)
 end
 local function choice(body,title,key,options,obj)
     obj=obj or C.db; local b
     b=rowButton(body,title..": "..tostring(obj[key]),function()
-        local nextIndex=1; for i,v in ipairs(options) do if v==obj[key] then nextIndex=i%#options+1 end end
-        obj[key]=options[nextIndex]; b.label:SetText(title..": "..tostring(obj[key])); changed()
+        local menu=C.choiceMenu
+        if not menu then menu=frame("Frame",C.settings,body.width-10,40); C.choiceMenu=menu; menu.items={}; menu:SetFrameStrata("TOOLTIP"); menu:SetClampedToScreen(true) end
+        if menu:IsShown() and menu.owner==b then menu:Hide(); return end
+        menu.owner=b; menu:ClearAllPoints(); menu:SetPoint("TOPLEFT",b,"BOTTOMLEFT",0,-2); menu:SetWidth(b:GetWidth()); menu:SetHeight(#options*34+8)
+        for _,item in ipairs(menu.items) do item:Hide() end
+        for i,value in ipairs(options) do
+            local option=value
+            local item=menu.items[i]
+            if not item then item=button(menu,"",4,-4-(i-1)*34,menu:GetWidth()-8,function() end); menu.items[i]=item end
+            item:SetWidth(menu:GetWidth()-8); item.label:SetWidth(menu:GetWidth()-28); item.label:SetText((obj[key]==option and "• " or "")..option)
+            C.StyleFrame(item,obj[key]==option and "active" or "button")
+            item:SetScript("OnClick",function() obj[key]=option; b.label:SetText(title..": "..tostring(option)); menu:Hide(); changed() end); item:Show()
+        end
+        menu:Show()
     end)
+    C.StyleFrame(b,"button")
     if not b.chevron then b.chevron=text(b,"›",0,0,20,16); b.chevron:ClearAllPoints(); b.chevron:SetPoint("RIGHT",-8,0) end
     b.chevron:Show(); C.StyleText(b.chevron,"accent")
     local oldHeight=b:GetHeight(); b.label:SetWidth(body.width-52)
@@ -272,7 +298,13 @@ local function finishBody(body)
     body:SetHeight(math.max(body.viewHeight,-body.y+20)); body.scrollbar:SetMinMaxValues(0,math.max(0,body:GetHeight()-body.viewHeight)); body.scrollbar:SetValue(0)
 end
 local function appearance(body)
-    C.AppearanceSettings(body,{label=label,check=check,step=step,choice=choice,rowButton=rowButton})
+    C.AppearanceSettings(body,{label=label,check=check,step=step,choice=choice,rowButton=rowButton,section=function(b,title)
+        C.styleSections=C.styleSections or {}; local open=C.styleSections[title]~=false
+        local header=rowButton(b,(open and "−  " or "+  ")..title,function()
+            local scroll=b.scroller:GetVerticalScroll(); C.styleSections[title]=not open; C.RenderSettings("Appearance"); b.scrollbar:SetValue(scroll)
+        end)
+        C.StyleFrame(header,"button"); C.StyleText(header.label,"accent"); return open
+    end})
 end
 local function refreshServiceView(body)
     if body==C.wizard.body then C.ShowSetup(3) else C.RenderSettings("Services") end
@@ -360,6 +392,7 @@ local function tester(body)
     rowButton(body,"Replay setup walkthrough",function() C.settings:Hide(); C.ShowSetup(1) end)
 end
 function C.RenderSettings(category)
+    if C.choiceMenu then C.choiceMenu:Hide() end
     C.settingCategory=category or C.settingCategory or "Conversations"; local b=C.settings.body; clear(b)
     local palette=C.Palette()
     for cat,tab in pairs(C.settings.tabs) do
@@ -401,6 +434,7 @@ function C.RenderSettings(category)
     elseif C.settingCategory=="Appearance" then appearance(b)
     else tester(b) end
     finishBody(b)
+    if C.RefreshStylePreview then C.RefreshStylePreview() end
     if C.settingCategory=="Conversations" and C.confirmClear then b.scrollbar:SetValue(math.max(0,b:GetHeight()-b.viewHeight)) end
 end
 -- These are alternative main views, not overlapping dialogs. Hiding the old
@@ -550,7 +584,7 @@ function C.ToggleInbox(key)
     showPanel(C.inbox)
     C.RefreshInbox()
 end
-function C.PreviewChatPanel()
+function C.PreviewChatPanel(keepSettings)
     local now=C.Now()
     C.previewThreads={
         ["sample:avery"]={key="sample:avery",sender="Avery",transport="character",status="New",unread=2,updated=now,last="See you by the fountain.",requests={},messages={
@@ -560,7 +594,9 @@ function C.PreviewChatPanel()
         ["sample:mara"]={key="sample:mara",sender="Mara",status="Replied",unread=0,updated=now-160,last="Thanks for the enchant!",requests={},messages={{text="Thanks for the enchant!",time=now-160}}},
         ["sample:finn"]={key="sample:finn",sender="Finn",status="New",unread=1,updated=now-320,last="Ready when you are.",requests={},messages={{text="Ready when you are.",time=now-320}}}
     }
-    C.panelPreview=true; C.previewSelection="sample:avery"; showPanel(C.inbox); C.RefreshInbox()
+    C.panelPreview=true; C.previewSelection="sample:avery"
+    if keepSettings then C.inbox:Show() else showPanel(C.inbox) end
+    C.RefreshInbox()
 end
 function C.RunDemo(kind)
     local event={event="CHAT_MSG_WHISPER",group="whisper",sender="Example-Realm",text="Hey! Got a moment for a quick chat?",channel="Trade",combat=C.session.combat}
@@ -630,8 +666,7 @@ function C.ShowSetup(page)
     end
     finishBody(b); C.wizard.back:SetShown(C.setupPage>1); C.wizard.next.label:SetText(C.setupPage==4 and "Open my inbox" or "Next")
 end
-function C.CreateUI()
-    local f=frame("Frame",UIParent,380,212); C.focus=f; f:SetFrameStrata("HIGH"); movable(f,true)
+local function cardWidgets(f,interactive)
     f.shadow=shadow(f)
     f.edge=f:CreateTexture(nil,"BORDER"); f.edge:SetTexture(white)
     f.avatar=frame("Frame",f,40,40); C.StyleFrame(f.avatar,"avatar")
@@ -641,9 +676,56 @@ function C.CreateUI()
     f.head=text(f,"",15,-66,350,14); f.head:SetHeight(36)
     f.original=text(f,"",15,-106,350,14); f.original:SetHeight(42)
     f.footer=text(f,"Full message and history in inbox",15,-150,270,10)
-    f.whisper=primary(button(f,"Reply",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end))
-    f.view=button(f,"Open inbox",98,-176,104,function() if not C.preview and C.session.current then C.ToggleInbox(C.session.current.key) end end)
-    f.dismiss=button(f,"Dismiss",210,-176,76,C.DismissFocus)
+    f.whisper=primary(button(f,"Reply",14,-176,76,function() if interactive then local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end end))
+    f.view=button(f,"Open inbox",98,-176,104,function() if interactive and not C.preview and C.session.current then C.ToggleInbox(C.session.current.key) end end)
+    f.dismiss=button(f,"Dismiss",210,-176,76,function() if interactive then C.DismissFocus() end end)
+end
+-- Isolated, persistent samples. These widgets never borrow the live inbox,
+-- notification queue, selected conversation, draft editor, or send handlers.
+function C.RefreshStylePreview()
+    local studio=C.settings and C.settings.studio
+    if not studio then return end
+    local visible=C.settingCategory=="Appearance"
+    studio:SetShown(visible); C.settings.guide:SetShown(not visible)
+    if not visible then return end
+    local now=studio.sampleTime
+    renderCard(studio.card,{key="preview",sender="Avery",kind="conversation",text="Hey! Are you free to meet up?",time=now},true,true)
+    studio.card:ClearAllPoints(); studio.card:SetPoint("TOPLEFT",studio.cardHost,"TOPLEFT",12,-12)
+    studio.cardInfo:SetText(C.db.popupStyle.."  ·  "..C.db.width.." px  ·  "..string.format("%.0f%%",C.db.scale*100).." game scale")
+    local hostY=math.max(132,102+studio.cardInfo:GetStringHeight())
+    studio.cardHost:ClearAllPoints(); studio.cardHost:SetPoint("TOPLEFT",12,-hostY); studio.cardHost:SetHeight(370-hostY)
+    studio.card:SetScale(math.min(1,(studio.cardHost:GetWidth()-24)/C.db.width,(studio.cardHost:GetHeight()-24)/studio.card:GetHeight()))
+    local b=studio.messages; clear(b)
+    for _,message in ipairs(studio.sampleMessages) do messageRow(b,message,"Avery") end
+    finishBody(b)
+    studio.chatInfo:SetText(C.db.panelStyle.."  ·  "..C.db.fontFace.."  ·  "..C.db.fontSize.." px")
+    C.StyleText(studio.replyText,"message")
+    studio.revision=(studio.revision or 0)+1
+end
+local function createStylePreview(settings)
+    local studio=frame("Frame",settings,350,596); settings.studio=studio; studio:SetPoint("TOPLEFT",850,-104); C.StyleFrame(studio,"rail")
+    studio.sampleTime=C.Now(); studio.sampleMessages={
+        {text="Want to meet by the fountain?",time=studio.sampleTime},
+        {text="Absolutely. On my way!",time=studio.sampleTime,outgoing=true}}
+    text(studio,"LIVE PREVIEW",16,-14,318,14)
+    text(studio,"Changes appear instantly",16,-40,318,11)
+    text(studio,"Notification",16,-72,318,15)
+    studio.cardInfo=text(studio,"",16,-98,318,11)
+    studio.cardHost=frame("Frame",studio,326,244); studio.cardHost:SetPoint("TOPLEFT",12,-122); C.StyleFrame(studio.cardHost,"flat")
+    studio.card=frame("Frame",studio.cardHost,380,212); cardWidgets(studio.card,false)
+    studio.card.whisper:SetEnabled(false); studio.card.view:SetEnabled(false); studio.card.dismiss:SetEnabled(false)
+    text(studio,"Chat window",16,-380,318,15)
+    studio.chatInfo=text(studio,"",16,-406,318,11)
+    studio.messages=canvas(studio,326,92,12,-454)
+    studio.reply=frame("Frame",studio,318,32); studio.reply:SetPoint("TOPLEFT",16,-554); C.StyleFrame(studio.reply,"composer")
+    studio.replyText=text(studio.reply,"Write a reply…",10,-7,298,13)
+    local guide=frame("Frame",settings,350,596); settings.guide=guide; guide:SetPoint("TOPLEFT",850,-104); C.StyleFrame(guide,"rail")
+    text(guide,"Make it yours",20,-20,310,20)
+    text(guide,"Conversations\nKeep your history and drafts together.\n\nAttention\nChoose what deserves a notification.\n\nServices\nCreate offers for any profession or recipe.\n\nAppearance\nTune your look with live notification and chat samples beside the controls.\n\nChanges save automatically.",20,-66,310,14)
+end
+function C.CreateUI()
+    local f=frame("Frame",UIParent,380,212); C.focus=f; f:SetFrameStrata("HIGH"); movable(f,true)
+    cardWidgets(f,true)
     local function hover(value) C.focusHovered=value end
     f:SetScript("OnEnter",function() hover(true) end); f:SetScript("OnLeave",function() hover(false) end)
     for _,b in ipairs({f.whisper,f.view,f.dismiss}) do b:SetScript("OnEnter",function() hover(true) end); b:SetScript("OnLeave",function() hover(false) end) end
@@ -706,13 +788,17 @@ function C.CreateUI()
         C.RefreshComposer()
     end)
     inbox:Hide()
-    local settings=frame("Frame",UIParent,820,600); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings)
-    text(settings,"Converse / Settings",22,-20,550,22); text(settings,"Changes save automatically. Scroll the panel for more options.",22,-52,650,12)
-    button(settings,"Setup",490,-18,100,function() C.ShowSetup(1) end)
-    button(settings,"Inbox",600,-18,100,function() C.ToggleInbox() end)
-    button(settings,"Close",710,-18,90,function() settings:Hide() end)
-    settings.tabs={}; for i,cat in ipairs({"Conversations","Attention","Services","Appearance","Test & Help"}) do settings.tabs[cat]=button(settings,cat,20,-92-(i-1)*40,160,function() C.RenderSettings(cat) end) end
-    settings.body=canvas(settings,590,470,208,-92); settings:SetScript("OnHide",function() flushEdits(settings.body) end); settings:Hide()
+    local settings=frame("Frame",UIParent,1220,720); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings); settings.shadow=shadow(settings)
+    text(settings,"Converse",24,-22,300,22); text(settings,"SETTINGS  /  YOUR SPACE, YOUR STYLE",24,-58,700,11)
+    button(settings,"Setup",890,-22,90,function() C.ShowSetup(1) end)
+    button(settings,"Inbox",992,-22,90,function() C.ToggleInbox() end)
+    button(settings,"Close",1094,-22,100,function() settings:Hide() end)
+    settings.nav=frame("Frame",settings,174,596); settings.nav:SetPoint("TOPLEFT",16,-104); C.StyleFrame(settings.nav,"rail")
+    settings.tabs={}; for i,cat in ipairs({"Conversations","Attention","Services","Appearance","Test & Help"}) do settings.tabs[cat]=button(settings.nav,cat,6,-12-(i-1)*44,162,function() C.RenderSettings(cat) end) end
+    settings.content=frame("Frame",settings,628,596); settings.content:SetPoint("TOPLEFT",206,-104); C.StyleFrame(settings.content,"rail")
+    settings.body=canvas(settings,604,568,220,-118)
+    createStylePreview(settings)
+    settings:SetScript("OnHide",function() flushEdits(settings.body); if C.choiceMenu then C.choiceMenu:Hide() end end); settings:Hide()
     local wizard=frame("Frame",UIParent,650,620); C.wizard=wizard; wizard:SetPoint("CENTER"); wizard:SetFrameStrata("FULLSCREEN_DIALOG"); movable(wizard)
     wizard.progress=text(wizard,"",22,-22,600,15); wizard.body=canvas(wizard,604,486,22,-62)
     button(wizard,"Skip setup",22,-574,120,function() C.db.setupComplete=true; C.preview=nil; C.RefreshFocus(); wizard:Hide(); C.inbox:Show(); C.RefreshInbox() end)

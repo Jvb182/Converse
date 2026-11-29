@@ -1,4 +1,4 @@
-# Converse 0.4.1 verification
+# Converse 0.5.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,15 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **912 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 266 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **939 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 293 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.5.0 live appearance studio
+
+Settings uses a responsive three-column layout with navigation, grouped controls, and a persistent preview rail. Appearance groups collapse independently. Explicit option menus replace cycling choices, and numeric controls include drag sliders with step buttons. A warm gold preset provides a game-inspired palette alongside the modern slate look.
+
+The embedded notification shares construction and rendering with live notifications; chat samples share the real transcript renderer. Neither sample borrows live selection, history, queues, drafts, timers, or send actions. Notification samples fit within a bounded stage; the caption reports the actual game width and scale. The compact transcript scrolls for larger fonts. Full-size chat samples can also stay open alongside settings and follow appearance changes.
+
+Mocked regression checks exercise direct menu selection, immediate slider updates before reflow, color picker update/cancel, warm gold preset application, independent group collapse, retained settings scroll, large-text/maximum-width preview bounds, sample isolation, and full-size preview updates. The new layout still requires an in-game rendering check; offline widget geometry does not establish font rasterization or real client layering.
 
 ## 0.4.1 review corrections
 
@@ -83,6 +91,7 @@ Six new mocked regressions exercise the actual Settings and Inbox buttons, setup
 1. Enable Converse and type `/converse`. Complete setup, reopen it from help, and verify Skip prevents it reopening after reload.
 2. Keep services off. Receive a whisper, open its conversation, reply, and verify both directions appear in the same thread. Check a realm-qualified recipient if available. Cancel one draft before actually sending: only sending should change New to Replied.
 3. Move/scale the sample Focus card. Try text size, width, background, duration, theme, lock, and reset position; verify all controls fit and the card remains on-screen. Hover the card and its buttons to check paused fading.
+   Open Appearance and verify both embedded samples are already visible. Select layouts directly, drag typography/opacity sliders, try both presets, and change/cancel a custom color. Samples should redraw immediately while the controls remain open. Open the full-size chat sample alongside settings, drag the windows apart, and verify changes there too. Confirm real conversations and drafts remain unchanged.
 4. Enable Arcanite transmute, set Available, and test `WTB Arcanite transumution, my mats + tip`. Confirm the explanation and no live inbox entry. Test seller, bars, and price examples. Set cooldown/off duty and confirm the tester explains quiet handling.
 5. Observe a real public buyer message. Repeat it from one sender, then use another sender; confirm one updated request versus separate conversations. Whisper the buyer and verify the original request remains accessible.
 6. During combat, receive a service request, then leave combat. Confirm quiet inbox delivery and one summary. Trigger a raid warning while another card is active; confirm interrupted work remains available.

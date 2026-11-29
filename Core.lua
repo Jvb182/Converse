@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.4.1"
+C.VERSION = "0.5.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n

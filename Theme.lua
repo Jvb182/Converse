@@ -127,6 +127,8 @@ function C.ApplyAppearance()
     end
     if C.focus and C.focus.SetScale then C.focus:SetScale(db.scale) end
     fitPanel(C.inbox,db.inboxScale); fitPanel(C.settings,db.settingsScale); fitPanel(C.wizard,db.settingsScale)
+    if C.RefreshStylePreview then C.RefreshStylePreview() end
+    if C.panelPreview and C.RefreshInbox then C.RefreshInbox() end
 end
 -- Native color picker: modern Forever first; older API retained for compatibility.
 function C.OpenAppearanceColor(key)

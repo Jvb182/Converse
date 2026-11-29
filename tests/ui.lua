@@ -234,10 +234,13 @@ click(C.settings.body,"Find: People hiring my service")
 check(offer.matchMode=="goods","offer mode control switches to finished-goods buyers")
 C.OpenSettings("Appearance")
 click(C.settings.body,"Theme: Charcoal")
+check(C.choiceMenu:IsShown() and C.db.theme=="Charcoal","theme menu shows direct choices without cycling")
+click(C.choiceMenu,"Midnight")
 check(C.db.theme=="Midnight" and C.layoutDirty,"theme control applies immediately and schedules layout")
 C.settings.scripts.OnUpdate(C.settings,0)
 check(not C.layoutDirty and C.settings.background[3]==C.Themes.Midnight.panel[3],"layout refresh retains selected full palette")
 click(C.settings.body,"Font family: Friz Quadrata")
+click(C.choiceMenu,"Arial Narrow")
 C.settings.scripts.OnUpdate(C.settings,0)
 check(C.settings.body.pools.button[1].label.fontPath==C.Fonts["Arial Narrow"],"font control updates existing settings widgets")
 -- Appearance must affect actual UI widgets, not just preference values.
@@ -273,6 +276,71 @@ end
 check(C.panelPreview and not C.inbox.reply.send.enabled and not C.SendCurrentReply(),"full-panel sample cannot send")
 check(#C.session.order==realCount and t.draft==realDraft and #sends==realSends and not ConverseHistoryDB.threads["sample:avery"],"style previews do not alter real history drafts or dispatch")
 click(C.inbox,"My chats"); check(not C.panelPreview,"preview has a direct return to live chats")
+-- The style studio stays beside the controls and never borrows live state.
+local stylePrefs=C.Copy(C.db); local styleSelected=C.selected; local styleDraft=t.draft
+local styleCount=#C.session.order; local styleQueue=#C.session.queue; local styleSends=#sends; local stylePreview=C.preview
+C.OpenSettings("Appearance")
+local studio=C.settings.studio; local revision=studio.revision
+check(studio:IsShown() and not C.settings.guide:IsShown(),"appearance opens persistent live samples automatically")
+check(studio.card~=C.focus and studio.messages~=C.inbox.detail,"studio uses independent preview widgets")
+check(studio.card.sender:GetText()=="Avery" and studio.messages.used.message==2,"both previews populated without clicking a test action")
+local function selectStyle(title,value)
+    local found
+    for _,b in ipairs(C.settings.body.pools.button) do if b:IsShown() and b.label:GetText():find(title..": ",1,true)==1 then found=b; break end end
+    assert(found,"style control "..title); found.scripts.OnClick()
+    for _,option in ipairs(C.choiceMenu.items) do
+        if option:IsShown() and (option.label:GetText()==value or option.label:GetText()=="• "..value) then option.scripts.OnClick(); return end
+    end
+    error("Missing direct choice "..value)
+end
+selectStyle("Notification popup","Minimal")
+check(studio.revision>revision and not studio.card.avatar:IsShown(),"popup choice redraws sample immediately")
+check(C.settings:IsShown() and not C.choiceMenu:IsShown(),"style selection keeps settings open and closes its menu")
+selectStyle("Full chat panel","Messenger"); selectStyle("Full chat panel","Clean rows")
+check(studio.messages.pools.message[1].rule:IsShown(),"chat layout choice redraws real message renderer immediately")
+selectStyle("Theme","Light")
+check(studio.card.background[1]==C.Palette().panel[1],"live popup adopts selected theme")
+local slider
+for _,control in ipairs(C.settings.body.pools.step) do
+    if control.caption:GetText():find("Conversation messages:",1,true)==1 then slider=control.slider end
+end
+assert(slider,"message size slider exists"); slider:SetValue(19)
+check(C.db.fontSize==19 and studio.messages.pools.message[1].message.fontSize==19,"dragging size slider redraws chat before any reflow tick")
+check(C.settings:IsShown() and studio:IsShown(),"live slider never closes the style studio")
+local scroll=120; C.settings.body.scrollbar:SetValue(scroll)
+C.settings.scripts.OnUpdate(C.settings,0)
+check(C.settings.body.scroller:GetVerticalScroll()==scroll,"style reflow retains control scroll")
+local oldPicker=ColorPickerFrame
+ColorPickerFrame={SetupColorPickerAndShow=function(self,info) self.info=info end,GetColorRGB=function() return 0.12,0.14,0.16 end}
+C.CustomizeThemeColors(); local oldBackground=C.Copy(C.db.customBackground)
+check(C.OpenAppearanceColor("customBackground"),"studio supports native live color picker")
+ColorPickerFrame.info.swatchFunc()
+check(studio.card.background[1]==0.12,"native color swatch updates embedded popup immediately")
+ColorPickerFrame.info.cancelFunc()
+check(studio.card.background[1]==oldBackground[1],"cancel restores preview color immediately")
+ColorPickerFrame=oldPicker
+click(C.settings.body,"Apply warm gold look")
+check(C.db.useCustomColors and C.db.customAccent[1]==1 and studio.card.background[1]==C.Palette().card[1] and C.settings:IsShown(),"warm gold preset updates preview without leaving studio")
+C.db.baseFontSize=18; C.db.smallFontSize=16; C.db.focusFontSize=20; C.db.lineSpacing=10; C.db.width=520; C.ApplyAppearance()
+check(studio.card:GetWidth()*studio.card.scale<=studio.cardHost:GetWidth()-24+0.001,"widest sample remains inside preview rail")
+check(studio.card:GetHeight()*studio.card.scale<=studio.cardHost:GetHeight()-24+0.001,"large text popup remains inside preview stage")
+check(-studio.cardHost.point[3]+studio.cardHost:GetHeight()<=380,"popup stage stays above chat preview heading")
+check(studio.messages:GetHeight()>=studio.messages.viewHeight,"large text chat stays in scrollable viewport")
+click(C.settings.body,"−  Typography")
+check(C.styleSections.Typography==false,"style groups collapse independently")
+click(C.settings.body,"+  Typography")
+check(C.styleSections.Typography==true,"style groups expand again")
+studio.card.dismiss.scripts.OnClick()
+check(C.preview==stylePreview and C.selected==styleSelected and t.draft==styleDraft,"embedded actions cannot dismiss a live alert or alter selection and draft")
+check(#C.session.order==styleCount and #C.session.queue==styleQueue and #sends==styleSends,"style edits neither create history nor enqueue or send messages")
+C.PreviewChatPanel(true)
+check(C.settings:IsShown() and C.inbox:IsShown() and C.panelPreview,"full-size sample can stay open alongside settings")
+check(not C.SendCurrentReply() and #sends==styleSends,"full-size studio sample cannot send")
+C.db.fontSize=21; C.ApplyAppearance()
+check(C.inbox.detail.pools.message[1].message.fontSize==21,"full-size sample follows appearance edits too")
+C.OpenSettings("Attention")
+check(not studio:IsShown() and C.settings.guide:IsShown(),"other settings show contextual guidance instead of studio samples")
+C.panelPreview=nil; C.db=stylePrefs; C.session.db=C.db; C.ApplyAppearance()
 C.db.panelStyle="Messenger"; C.db.popupStyle="Glass"; C.db.baseFontSize=13; C.db.smallFontSize=11; C.db.focusFontSize=14; C.ApplyAppearance()
 C.inbox:Hide()
 C.db.inboxLimit=20; C.db.messageLimit=10

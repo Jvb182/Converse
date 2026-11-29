@@ -54,6 +54,8 @@ Choose **Glass**, **Minimal**, or **Spotlight** for the notification popup, inde
 
 For a complete starting look, choose **Appearance → Apply modern default look**, then **Preview my chat panel** or **Preview my notification popup**. Both previews use invented sample conversations; they never send messages or change saved history. Use **My chats** to leave the full-panel preview.
 
+**Settings → Appearance** is a live style studio: notification and chat samples stay beside the controls and update immediately. Pick exact options from menus, drag size/opacity sliders, and collapse groups you are finished with. The **warm gold look** gives you a warmer, game-inspired starting point. Native color-picker changes preview live, including Cancel. **Preview my chat panel** also opens the full-size sample alongside settings; drag the windows apart to tune the full layout. The embedded notification is fitted to its stage; its caption shows the actual game scale. Use the floating popup to check screen placement and actual size.
+
 Attention, services, visible page sizes, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
 
 **Attention → Repeat request quiet time** controls how long repeat ads from the same person for the same offer stay quiet (three minutes by default). A later request becomes New and can notify again, even after a reply or reload. This window never deletes saved history.
