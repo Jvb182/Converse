@@ -70,7 +70,11 @@ Attention, services, visible page sizes, minimap visibility, card position, timi
 
 ## Saved history
 
-Captured conversations, original requests, status, and unsent drafts are saved **locally per character until you clear them**, with no automatic expiry or message-count pruning. Search people and use the older/newer page controls to browse the archive. Conversations per page and Messages per page only limit what is drawn; they do not delete older history.
+Captured conversations, original requests, status, and unsent drafts are saved **locally per character until you delete the chat or clear history**, with no automatic expiry or message-count pruning. Search people and use the older/newer page controls to browse the archive. Conversations per page and Messages per page only limit what is drawn; they do not delete older history.
+
+Select a chat and click **Archive** to move it out of the main inbox while keeping its messages and draft. Open the inbox filter and choose **Archived** to find it; **Restore** brings it back. A new incoming message also brings an archived chat back automatically. Archive does not change its reply status.
+
+Click **Delete**, then **Delete chat and draft**, to permanently remove just that conversation, original requests, and unsent draft. **Cancel delete** keeps everything. Other chats and preferences are preserved. New messages can start a fresh chat afterward. Deleting history cannot recall a reply already sent to the game.
 
 Use **Settings → Conversations → Clear history** to remove the saved archive, live conversations, and drafts for this character. Confirm **Delete conversations and drafts**, or Cancel. Settings, offers, and appearance are kept. Cleared history stays empty after reload; new messages can begin new conversations normally.
 

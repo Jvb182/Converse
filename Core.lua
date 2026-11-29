@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.7.0"
+C.VERSION = "0.8.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -118,6 +118,35 @@ function C.Dismiss(session,key)
     removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
     if session.historyStore and session.threads[key] and C.SaveHistoryThread then C.SaveHistoryThread(session,session.threads[key]) end
 end
+function C.ArchiveChat(session,key,archived)
+    local thread=session.threads[key]
+    if not thread or session.historyReadOnly then return false end
+    thread.archived=archived==true
+    if thread.archived then
+        thread.unread=0; session.deferred[key]=nil; removeQueued(session,key)
+        if session.current and session.current.key==key then C.Advance(session) end
+    end
+    if session.historyStore and C.SaveHistoryThread then C.SaveHistoryThread(session,thread) end
+    return true
+end
+function C.DeleteChat(session,key)
+    local thread=session.threads[key]
+    if not thread or session.historyReadOnly then return false end
+    if thread.pendingReply then
+        session.clearedReplyTargets=session.clearedReplyTargets or {}
+        session.clearedReplyTargets[key]=(C.Now and C.Now() or 0)+(C.REPLY_TIMEOUT or 10)
+    end
+    session.threads[key]=nil; session.deferred[key]=nil; removeQueued(session,key)
+    if session.current and session.current.key==key then C.Advance(session) end
+    for i=#session.order,1,-1 do if session.order[i]==key then table.remove(session.order,i) end end
+    local store=session.historyStore
+    if store then
+        if store.threads then store.threads[key]=nil end
+        for i=#(store.order or {}),1,-1 do if store.order[i]==key then table.remove(store.order,i) end end
+    end
+    thread.draft=""; thread.pendingReply=nil; thread.messages={}; thread.requests={}
+    return true
+end
 function C.Reconcile(session)
     local db=session.db
     local function eligible(item)
@@ -217,6 +246,7 @@ function C.Process(session,e)
         if session.current and session.current.key==drop then C.Advance(session) end
         if drop==key then return {classification="ignored",reason="Inbox full; unsent replies were kept",alert=false} end
     end
+    if r.classification~="outgoing" and not r.repeated then t.archived=nil end
     if (r.alert or r.deferred) and not r.repeated and t.status~="Dismissed" then
         if r.classification=="strong" and session.combat and session.db.quietCombat then session.deferred[key]=true
         else

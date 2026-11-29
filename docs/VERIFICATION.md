@@ -1,4 +1,4 @@
-# Converse 0.7.0 verification
+# Converse 0.8.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,15 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **1,541 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 376 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 777 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies, implicit-loader keybinding XML, native RGBA shape masks, and packaged texture dependencies also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **1,570 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 385 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 777 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 94 persistent-history checks. Manifest dependencies, implicit-loader keybinding XML, native RGBA shape masks, and packaged texture dependencies also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.8.0 archive and delete individual chats
+
+A selected chat now has Dismiss, Archive/Restore, and Delete toolbar actions. Archive uses a separate persisted flag, retains messages, requests, reply status and draft, clears unread attention, and removes that chat's queued/deferred notifications. Main inbox filters exclude archived chats; the filter menu exposes Archived directly. New incoming activity restores the chat automatically, while outgoing echoes and repeat advertisements do not.
+
+Delete has an inline confirmation with the recipient and consequences, a separate Cancel action, and a pending-send explanation when relevant. Confirmation removes only that chat's live/saved data and order entries, queue/deferred attention, draft, pending state, selected composer binding, and per-chat message paging. Stale editor writes and delayed confirmations cannot recreate the deleted record. A new incoming message starts with fresh history. Unknown future archive formats remain protected from these individual mutations, and samples cannot archive or delete real chats.
+
+Regression coverage includes archive persistence, restore, new incoming reactivation, outgoing-echo behavior, selective deletion, preserved neighboring chat, canceled deletion, delayed confirmations, stale writes, draft/editor cleanup, direct Archived navigation, and preview guards. Native visual/hit testing of the new toolbar still requires an in-game check after reload.
 
 ## 0.7.0 independent review and presentation controls
 

@@ -52,6 +52,7 @@ local function threadRecord(source,key)
     local saved={key=key,sender=source.sender,transport=transport,bnetAccountID=transport=="bnet" and id or nil,
         battleTag=transport=="bnet" and tag or nil,
         status=validStatus[source.status] and source.status or "New",unread=math.floor(nonnegative(source.unread)),
+        archived=source.archived==true or nil,
         updated=nonnegative(source.updated),last=stringValue(source.last,""),kind=validKind[source.kind] and source.kind or "conversation",
         draft=stringValue(source.draft,""),messages={},requests={}}
     saved.serviceID=type(source.service)=="table" and stringValue(source.service.id) or stringValue(source.serviceID)

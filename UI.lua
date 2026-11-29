@@ -563,13 +563,13 @@ function C.LayoutInbox(w,h)
     if latest and detail.scroller:GetVerticalScroll()>=math.max(0,detail:GetHeight()-detail.viewHeight)-24 then C.followReply=true end
     local rw=w-326; local composerHeight=inbox.reply.desiredHeight or 172; local replyY=h-composerHeight-34
     resizeCanvas(inbox.people,252,h-140,22,-120)
-    resizeCanvas(inbox.detail,rw,replyY-136,300,-120)
+    resizeCanvas(inbox.detail,rw,replyY-172,300,-156)
     inbox.rail:SetHeight(h-120)
     inbox.peerName:SetWidth(math.max(100,w-630))
     for i,b in ipairs({inbox.setupButton,inbox.settingsButton,inbox.closeButton}) do
         b:ClearAllPoints(); b:SetPoint("TOPRIGHT",inbox,"TOPRIGHT",-230+(i-1)*110,-18)
     end
-    inbox.dismissPeer:ClearAllPoints(); inbox.dismissPeer:SetPoint("TOPRIGHT",-24,-79)
+    inbox.dismissPeer:ClearAllPoints(); inbox.dismissPeer:SetPoint("TOPLEFT",300,-114)
     local reply=inbox.reply; reply:ClearAllPoints(); reply:SetPoint("TOPLEFT",300,-replyY); reply:SetSize(rw,composerHeight)
     C.StyleFrame(inbox,"panel"); C.StyleFrame(reply,"composer"); if inbox.shadow then C.StyleFrame(inbox.shadow,"shadow") end
     reply.recipient:SetWidth(rw-24); reply.scroll:SetWidth(rw-28); reply.editor:SetWidth(rw-40); reply.inputBackground:SetWidth(rw-20)
@@ -607,7 +607,10 @@ function C.RefreshInbox()
     local query=C.Identity(C.inboxSearch or "")
     local threads=C.panelPreview and C.previewThreads or C.session.threads
     local order=C.panelPreview and {"sample:avery","sample:mara","sample:finn"} or C.session.order
-    local list={}; for _,key in ipairs(order) do local t=threads[key]; if C.panelPreview or (C.inboxFilter=="All" or t.status==C.inboxFilter) and C.Identity(t.sender):find(query,1,true) then list[#list+1]=t end end
+    local list={}; for _,key in ipairs(order) do local t=threads[key]
+        local matches=C.inboxFilter=="Archived" and t.archived==true or C.inboxFilter~="Archived" and not t.archived and (C.inboxFilter=="All" or t.status==C.inboxFilter)
+        if C.panelPreview or matches and C.Identity(t.sender):find(query,1,true) then list[#list+1]=t end
+    end
     table.sort(list,function(a,b) return a.updated>b.updated or a.updated==b.updated and a.key<b.key end)
     if C.session.historyWarning then label(b,C.session.historyWarning,true) end
     local pages=math.max(1,math.ceil(#list/C.db.inboxLimit))
@@ -617,7 +620,7 @@ function C.RefreshInbox()
         if C.inboxPage>1 then rowButton(b,"Previous conversations",function() C.inboxPage=C.inboxPage-1; C.RefreshInbox() end) end
         if C.inboxPage<pages then rowButton(b,"More conversations",function() C.inboxPage=C.inboxPage+1; C.RefreshInbox() end) end
     end
-    if #list==0 then label(b,query~="" and "No matching people." or "Your conversations live here.",true); label(b,"New whispers and mentions are saved here, including character and Battle.net chat. Older normal-chat scrollback is not imported.",true) end
+    if #list==0 then label(b,query~="" and "No matching people." or C.inboxFilter=="Archived" and "No archived chats." or "Your conversations live here.",true); label(b,C.inboxFilter=="Archived" and "Archived chats stay saved here. Restore them any time; a new message brings them back automatically." or "New whispers and mentions are saved here, including character and Battle.net chat. Older normal-chat scrollback is not imported.",true) end
     for index=(C.inboxPage-1)*C.db.inboxLimit+1,math.min(#list,C.inboxPage*C.db.inboxLimit) do
         local t=list[index]
         local key=t.key
@@ -633,9 +636,26 @@ function C.RefreshInbox()
     local d=C.inbox.detail; clear(d); local t=threads[selectedKey or ""]
     C.inbox.peerName:SetText(t and t.sender or "Your messages")
     C.inbox.setupButton.label:SetText(C.panelPreview and "My chats" or "Setup")
-    C.inbox.peerMeta:SetText(C.panelPreview and "STYLE PREVIEW  ·  sample data" or t and ((t.transport=="bnet" and "Battle.net" or "Character").."  ·  "..t.status) or "A quieter place to keep in touch")
+    C.inbox.peerMeta:SetText(C.panelPreview and "STYLE PREVIEW  ·  sample data" or t and ((t.transport=="bnet" and "Battle.net" or "Character").."  ·  "..(t.archived and "Archived" or t.status)) or "A quieter place to keep in touch")
     C.inbox.dismissPeer:SetShown(t~=nil and not C.panelPreview)
     C.inbox.dismissPeer.label:SetText(t and t.status=="Dismissed" and "Reopen" or "Dismiss")
+    C.inbox.archivePeer:SetShown(t~=nil and not C.panelPreview); C.inbox.deletePeer:SetShown(t~=nil and not C.panelPreview)
+    C.inbox.archivePeer:SetEnabled(not C.session.historyReadOnly); C.inbox.deletePeer:SetEnabled(not C.session.historyReadOnly)
+    C.inbox.archivePeer.label:SetText(t and t.archived and "Restore" or "Archive")
+    if C.deleteChatKey~=selectedKey or C.panelPreview then C.deleteChatKey=nil end
+    if t and C.deleteChatKey==selectedKey then
+        local target=t
+        label(d,"Delete chat with "..t.sender.."?")
+        label(d,"This permanently deletes this chat's messages, original requests, and unsent draft. Your other chats and settings are kept.",true)
+        if t.pendingReply then label(d,"A reply was already sent and is awaiting confirmation. Deleting history cannot recall it.",true) end
+        rowButton(d,"Delete chat and draft",function()
+            if not C.panelPreview and C.session.threads[target.key]==target and C.DeleteChat(C.session,target.key) then
+                C.selected=nil; C.messagePages[target.key]=nil; C.inbox.reply.editor:ClearFocus(); C.inbox.reply.binding=true; C.inbox.reply.editor.boundKey=nil; C.inbox.reply.editor:SetText(""); C.inbox.reply.binding=nil
+            end
+            C.deleteChatKey=nil; C.RefreshFocus(); C.RefreshInbox()
+        end)
+        rowButton(d,"Cancel delete",function() C.deleteChatKey=nil; C.RefreshInbox() end)
+    end
     if t then
         local requests={}; for _,request in pairs(t.requests) do requests[#requests+1]=request end
         table.sort(requests,function(a,b) return a.time<b.time end)
@@ -858,17 +878,37 @@ function C.CreateUI()
     inbox.setupButton=button(inbox,"Setup",570,-18,100,function() if C.panelPreview then C.ToggleInbox() else C.ShowSetup(1) end end)
     inbox.settingsButton=button(inbox,"Settings",680,-18,100,function() C.OpenSettings() end); inbox.closeButton=button(inbox,"Close",790,-18,90,function() inbox:Hide(); C.panelPreview=nil end)
     C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,252,function()
-        local options={"All","New","Replied","Dismissed","Possible Leads"}; local idx=1; for i,v in ipairs(options) do if C.inboxFilter==v then idx=i%#options+1 end end; C.inboxFilter=options[idx]; C.inbox.filter.label:SetText(C.inboxFilter); C.RefreshInbox()
+        inbox.filterMenu:SetShown(not inbox.filterMenu:IsShown())
     end); inbox.filter=filter
+    inbox.filterMenu=frame("Frame",inbox,252,248); inbox.filterMenu:SetPoint("TOPLEFT",22,-109); inbox.filterMenu:SetFrameStrata("TOOLTIP")
+    for i,value in ipairs({"All","New","Replied","Dismissed","Possible Leads","Archived"}) do
+        local option=value; local item=button(inbox.filterMenu,option,4,-4-(i-1)*40,244,function()
+            C.inboxFilter=option; C.inboxPage=1; C.deleteChatKey=nil; filter.label:SetText(option); inbox.filterMenu:Hide(); C.RefreshInbox()
+        end); item:SetHeight(36)
+    end
+    inbox.filterMenu:Hide()
     inbox.searchSurface=frame("Frame",inbox,280,28); inbox.searchSurface:SetPoint("TOPLEFT",300,-79); C.StyleFrame(inbox.searchSurface,"composer")
     inbox.search=CreateFrame("EditBox",nil,inbox); inbox.search:SetPoint("TOPLEFT",310,-79); inbox.search:SetSize(260,28); inbox.search:SetAutoFocus(false); C.StyleText(inbox.search,"body")
     inbox.searchHint=text(inbox,"Search people",312,-86,250,12)
     inbox.search:SetScript("OnTextChanged",function(self) C.inboxSearch=self:GetText(); C.inboxPage=1; inbox.searchHint:SetShown(C.inboxSearch==""); C.RefreshInbox() end)
-    inbox.dismissPeer=button(inbox,"Dismiss",766,-79,110,function()
+    inbox.dismissPeer=button(inbox,"Dismiss",300,-114,116,function()
         local thread=C.session.threads[C.selected or ""]; if not thread or C.panelPreview then return end
         if thread.status=="Dismissed" then thread.status="New" else C.Dismiss(C.session,thread.key) end
         C.SaveHistoryThread(C.session,thread); C.RefreshInbox(); C.RefreshFocus()
     end); inbox.dismissPeer:Hide()
+    inbox.archivePeer=button(inbox,"Archive",424,-114,116,function()
+        if C.panelPreview then return end
+        local thread=C.session.threads[C.selected or ""]; if not thread then return end
+        local archived=not thread.archived
+        if C.ArchiveChat(C.session,thread.key,archived) then
+            C.deleteChatKey=nil
+            if archived then C.selected=nil else C.inboxFilter="All"; filter.label:SetText("All") end
+            C.RefreshFocus(); C.RefreshInbox()
+        end
+    end); inbox.archivePeer:Hide()
+    inbox.deletePeer=button(inbox,"Delete",548,-114,116,function()
+        if not C.panelPreview and C.session.threads[C.selected or ""] and not C.session.historyReadOnly then C.deleteChatKey=C.selected; C.RefreshInbox(); inbox.detail.scrollbar:SetValue(0) end
+    end); inbox.deletePeer:Hide()
     inbox.people=canvas(inbox,252,520,22,-120); inbox.detail=canvas(inbox,574,330,300,-120)
     local reply=frame("Frame",inbox,574,172); inbox.reply=reply; reply:SetPoint("TOPLEFT",300,-470); C.StyleFrame(reply,"composer")
     reply.recipient=text(reply,"",12,-10,548,13)
@@ -923,7 +963,7 @@ function C.CreateUI()
         inbox:SetSize(C.db.inboxWidth,C.db.inboxHeight); C.SaveInboxPosition(inbox); C.ApplyAppearance()
     end
     inbox.resizeGrip:SetScript("OnMouseUp",finishResize)
-    inbox:SetScript("OnHide",function() finishResize(); reply.editor:ClearFocus() end)
+    inbox:SetScript("OnHide",function() finishResize(); reply.editor:ClearFocus(); inbox.filterMenu:Hide(); C.deleteChatKey=nil end)
     inbox:SetScript("OnSizeChanged",function(_,w,h) C.LayoutInbox(w,h) end)
     C.LayoutInbox(inbox:GetWidth(),inbox:GetHeight()); inbox:Hide()
     local settings=frame("Frame",UIParent,1220,720); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings); settings.shadow=shadow(settings)
