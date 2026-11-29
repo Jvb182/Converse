@@ -282,6 +282,18 @@ local archived=C.session.threads["archive1-home"]
 check(#C.session.order>20 and #archived.messages==36,"persistent archive ignores visible page-size pruning")
 C.ToggleInbox(archived.key)
 check(C.inbox.people.used.person<=20 and C.inbox.detail.used.message<=10,"history pages bound UI rendering only")
+C.inbox.people.scrollbar:SetValue(150)
+check(C.inbox.people.scroller:GetVerticalScroll()==150,"people list regression starts scrolled")
+local refreshInbox=C.RefreshInbox; local refreshCount=0
+C.RefreshInbox=function(...) refreshCount=refreshCount+1; return refreshInbox(...) end
+local servicesEnabled=C.db.servicesEnabled; C.db.servicesEnabled=false
+C.HandleEvent("CHAT_MSG_CHANNEL","WTS unrelated goods","Unrelated-Home","Trade",nil,nil,nil,nil,"Trade",nil,9000)
+check(refreshCount==0 and C.inbox.people.scroller:GetVerticalScroll()==150,"ignored public chat does not rebuild or reset people list")
+C.HandleEvent("CHAT_MSG_WHISPER","Scroll regression incoming","Archive2-Home","",nil,nil,nil,nil,nil,nil,nil,9001)
+check(refreshCount==1 and C.inbox.people.scroller:GetVerticalScroll()==150,"accepted whisper preserves people list scroll")
+C.HandleEvent("CHAT_MSG_WHISPER","Scroll regression incoming","Archive2-Home","",nil,nil,nil,nil,nil,nil,nil,9001)
+check(refreshCount==1 and C.inbox.people.scroller:GetVerticalScroll()==150,"duplicate event does not rebuild or reset people list")
+C.RefreshInbox=refreshInbox; C.db.servicesEnabled=servicesEnabled
 click(C.inbox.detail,"Older messages")
 local oldPage=C.messagePages[archived.key]
 C.inbox.detail.scrollbar:SetValue(math.max(0,C.inbox.detail:GetHeight()-C.inbox.detail.viewHeight))

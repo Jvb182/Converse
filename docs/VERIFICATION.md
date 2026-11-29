@@ -1,4 +1,4 @@
-# Converse 0.4.0 verification
+# Converse 0.4.1 verification
 
 ## Client evidence
 
@@ -18,7 +18,15 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **893 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 262 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 105 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **912 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 266 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.4.1 review corrections
+
+Repeat-request suppression expires after a configurable quiet window, independently of permanent archive retention. Regressions cover a replied buyer returning after reload within the window, at its boundary, and a week later; repeated ads cannot extend the window indefinitely. Legacy archives without the new timestamps can notify again too.
+
+Ignored and duplicate chat events no longer rebuild the inbox. Accepted updates preserve the people-list scroll position within the same search/filter/page. Tests exercise these paths with a populated, scrolled list. The reload checklist below now requires retained messages, unread state, and drafts.
+
+The additional screenshot exposed an overstrict character-recipient check: internal spaces in a client-provided sender are now passed unchanged to the native whisper API. Regression coverage verifies exact dispatch, retained draft, and outgoing acknowledgement. No display-name lookup or guessed Battle.net route is introduced. Real server acceptance still needs an explicit in-game send by the user.
 
 ## 0.4.0 permanent local history and redesigned presentation
 
@@ -81,7 +89,7 @@ Six new mocked regressions exercise the actual Settings and Inbox buttons, setup
 7. Open multiple normal chat windows. Confirm a single event yields one Converse entry/card. Confirm an exact character-name mention alerts and a longer name containing it does not.
 8. Check channel/type filters, sound, minimap visibility, and the optional game keybinding. Confirm ordinary chat still works normally.
 9. Repeat with HUD Hush and FlareUI enabled. Normal chat may fade; Converse must remain usable and must not change their settings.
-10. Reload. Preferences and configured services should remain, while conversation messages and unread activity should disappear.
+10. Reload and relog. Verify preferences, configured services, conversations, messages, statuses, unread counts, and unsent drafts remain. Old notification queues and pending-send timers must not replay or resend. Confirm Clear history, reload again, and verify the archive stays empty while preferences and offers remain.
 
 ## Current observation boundary
 

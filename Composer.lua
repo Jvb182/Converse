@@ -108,7 +108,9 @@ function C.SendReply(thread,text)
         if type(send)~="function" then return C.FailReply(thread,"Battle.net whisper sending is unavailable in this client. Your draft is kept.") end
     else
         target=thread.sender
-        if type(target)~="string" or target=="" or target:find("[%s/|%c]") then
+        -- Preserve the client's sender verbatim, including internal spaces.
+        -- Never parse it as a command or guess a Battle.net account from it.
+        if type(target)~="string" or target=="" or target:find("[/|%c]") or target:find("^%s") or target:find("%s$") then
             return C.FailReply(thread,"This conversation has no valid character recipient. Your draft is kept.")
         end
         send=C_ChatInfo and C_ChatInfo.SendChatMessage

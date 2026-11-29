@@ -56,6 +56,8 @@ For a complete starting look, choose **Appearance → Apply modern default look*
 
 Attention, services, visible page sizes, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
 
+**Attention → Repeat request quiet time** controls how long repeat ads from the same person for the same offer stay quiet (three minutes by default). A later request becomes New and can notify again, even after a reply or reload. This window never deletes saved history.
+
 ## Saved history
 
 Captured conversations, original requests, status, and unsent drafts are saved **locally per character until you clear them**, with no automatic expiry or message-count pruning. Search people and use the older/newer page controls to browse the archive. Conversations per page and Messages per page only limit what is drawn; they do not delete older history.

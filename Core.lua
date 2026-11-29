@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.4.0"
+C.VERSION = "0.4.1"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -10,7 +10,7 @@ C.defaults = {
     enabled=true, setupComplete=false, setupStep=1, whispers=true, mentions=true, raid=true, servicesEnabled=false, enterToSend=true,
     quietCombat=true, sound=false, minimap=true, minimapAngle=210,
     channels={say=true,yell=true,party=true,raid=true,guild=true,officer=true,instance=true,channel=true},
-    serviceChannels="trade", nameAliases="", availability="available", inboxLimit=100, messageLimit=30,
+    serviceChannels="trade", nameAliases="", availability="available", repeatWindow=180, inboxLimit=100, messageLimit=30,
     scale=1, width=380, fontSize=14, opacity=0.96, duration=12, locked=false, x=290,y=30,
     theme="Charcoal", popupStyle="Glass", panelStyle="Messenger", fontFace="Friz Quadrata", fontOutline="None", fontShadow=true,
     baseFontSize=13, smallFontSize=11, titleFontSize=20, focusFontSize=14, lineSpacing=3,
@@ -28,6 +28,7 @@ function C.Preferences(saved)
     if type(out.services)~="table" then out.services=copy(C.defaults.services) end
     for k,v in pairs(C.defaults.channels) do if out.channels[k]==nil then out.channels[k]=v end end
     local limits={scale={0.65,1.6},width={300,520},fontSize={11,22},opacity={0.5,1},duration={4,60},inboxLimit={20,200},messageLimit={10,100},baseFontSize={11,18},smallFontSize={10,16},titleFontSize={16,26},focusFontSize={11,20},lineSpacing={0,10},panelOpacity={0.55,1},inboxScale={0.7,1.5},settingsScale={0.7,1.5},borderWidth={0,3}}
+    limits.repeatWindow={30,3600}
     for k,range in pairs(limits) do local number=tonumber(out[k]); if not number or number~=number then number=C.defaults[k] end; out[k]=math.max(range[1],math.min(range[2],number)) end
     local choices={theme={"Charcoal","Midnight","Light","Parchment","High contrast"},popupStyle={"Glass","Minimal","Spotlight"},panelStyle={"Messenger","Clean rows"},fontFace={"Friz Quadrata","Arial Narrow","Morpheus","Skurri"},fontOutline={"None","Outline","Thick outline"},density={"Comfortable","Compact"},accent={"teal","blue","gold","purple"}}
     for k,values in pairs(choices) do local valid=false; for _,value in ipairs(values) do if out[k]==value then valid=true end end; if not valid then out[k]=C.defaults[k] end end
@@ -170,10 +171,22 @@ function C.Process(session,e)
     t.updated=now; t.last=e.text; t.kind=r.classification
     if r.classification=="strong" or r.classification=="possible" then
         local id=r.service.id; local old=t.requests[id]
-        t.requests[id]={text=old and old.text or e.text,latest=e.text,first=old and old.first or now,time=now,count=old and old.count+1 or 1,service=id,reason=r.reason,alerted=r.alert or old and old.alerted,classification=r.classification}
-        t.service=r.service; if t.status~="Replied" and t.status~="Dismissed" then t.status=r.classification=="possible" and "Possible Leads" or "New" end
-        r.repeated=old~=nil and old.alerted==true
-        if not old or old.classification~=r.classification then t.unread=t.unread+1 end
+        -- Archive retention is independent of the short repeat-ad quiet window.
+        -- Old archives used only alerted/time; freeze that timestamp on migration.
+        local anchor=old and (old.lastAlertAt or old.cycleStartedAt or old.time)
+        local elapsed=anchor and now-anchor
+        local sameCycle=old~=nil and old.classification=="strong" and r.classification=="strong" and elapsed~=nil and elapsed>=0 and elapsed<(session.db.repeatWindow or 180)
+        r.repeated=sameCycle and old.alerted==true or false
+        local notifying=(r.alert or r.deferred) and not r.repeated
+        t.requests[id]={text=old and old.text or e.text,latest=e.text,first=old and old.first or now,time=now,count=old and old.count+1 or 1,service=id,reason=r.reason,
+            alerted=notifying or sameCycle and old.alerted==true or false,
+            cycleStartedAt=sameCycle and (old.cycleStartedAt or anchor) or now,
+            lastAlertAt=notifying and now or sameCycle and old.alerted and (old.lastAlertAt or anchor) or nil,
+            classification=r.classification}
+        t.service=r.service
+        if r.classification=="strong" and not sameCycle then t.status="New"
+        elseif t.status~="Replied" and t.status~="Dismissed" then t.status=r.classification=="possible" and "Possible Leads" or "New" end
+        if not old or old.classification~=r.classification or r.classification=="strong" and not sameCycle then t.unread=t.unread+1 end
     else
         if r.classification=="outgoing" then t.status="Replied"; t.unread=0; removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
         else t.unread=t.unread+1; if t.status=="Dismissed" or t.status=="Possible Leads" then t.status="New" end end

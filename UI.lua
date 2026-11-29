@@ -390,6 +390,8 @@ function C.RenderSettings(category)
         label(b,"What interrupts you")
         check(b,"Direct whispers","whispers"); check(b,"Character-name mentions","mentions"); check(b,"Raid warnings (highest priority)","raid")
         check(b,"Keep service leads quiet during combat","quietCombat"); check(b,"Play a sound for a new card","sound")
+        step(b,"Repeat request quiet time (seconds)","repeatWindow",30,3600,30)
+        label(b,"Repeat ads from the same person for the same offer stay quiet during this window. Later requests become New again; saved history is kept.",true)
         edit(b,"Additional names / nicknames to notice",C.db,"nameAliases")
         label(b,"Chat types checked for mentions and services")
         for _,key in ipairs({"say","yell","party","raid","guild","officer","instance","channel"}) do check(b,key:sub(1,1):upper()..key:sub(2),key,C.db.channels) end
@@ -464,7 +466,7 @@ function C.RefreshInbox()
     local manual=C.manualMessagePage; C.manualMessagePage=nil
     local readingLatest=not C.messagePages or not C.messagePages[selectedKey or ""] or C.messagePages[selectedKey]>= (detail.pageCount or 1)
     local following=not manual and (previousKey~=selectedKey or C.followReply or readingLatest and oldScroll>=math.max(0,detail:GetHeight()-detail.viewHeight)-24)
-    local b=C.inbox.people; clear(b)
+    local b=C.inbox.people; local peopleScroll=b.scroller:GetVerticalScroll(); clear(b)
     local query=C.Identity(C.inboxSearch or "")
     local threads=C.panelPreview and C.previewThreads or C.session.threads
     local order=C.panelPreview and {"sample:avery","sample:mara","sample:finn"} or C.session.order
@@ -488,6 +490,9 @@ function C.RefreshInbox()
         end)
     end
     finishBody(b)
+    local peopleContext=(C.panelPreview and "preview" or "live")..":"..C.inboxFilter..":"..query..":"..C.inboxPage
+    if b.viewContext==peopleContext then b.scrollbar:SetValue(math.min(peopleScroll,math.max(0,b:GetHeight()-b.viewHeight))) end
+    b.viewContext=peopleContext
     local d=C.inbox.detail; clear(d); local t=threads[selectedKey or ""]
     C.inbox.peerName:SetText(t and t.sender or "Your messages")
     C.inbox.setupButton.label:SetText(C.panelPreview and "My chats" or "Setup")

@@ -74,4 +74,41 @@ local e = event("New-Other", "WTB Arcanite transmute"); e.combat = true
 r = C.Classify(e,s.db,s.player)
 check("combat tester reports quiet buyer request", r.classification == "strong" and not r.alert)
 
+-- Permanent archives must not turn the short repeat-ad quiet window into a
+-- lifetime ban on notifications from a returning customer.
+assert(loadfile("History.lua"))("Converse", C)
+s = fresh(); C.RestoreHistory(s,nil)
+local start=1795900000
+C.Process(s,event("Returning-Other","WTB Arcanite transmute",start))
+local buyer=s.threads["returning-other"]
+check("first buyer alerts", s.current and buyer.unread==1)
+C.Process(s,event("Returning-Other","Happy to help",start+1,"CHAT_MSG_WHISPER_INFORM"))
+check("reply clears buyer unread", buyer.status=="Replied" and buyer.unread==0)
+local function reload(old)
+    local D={}
+    for _,file in ipairs({"Core.lua","Professions.lua","History.lua"}) do assert(loadfile(file))("Converse",D) end
+    local restored=D.NewSession(D.Preferences(C.Copy(old.db)),"Warlock-Home")
+    D.RestoreHistory(restored,C.Copy(old.historyStore))
+    return D,restored
+end
+local D; D,s=reload(s); buyer=s.threads["returning-other"]
+check("alert anchor survives reload", buyer.requests.arcanite.lastAlertAt==start)
+local repeated=D.Process(s,event("Returning-Other","WTB Arcanite transmute please",start+60))
+check("near repeat after reload stays quiet", repeated.repeated and not s.current and buyer.unread==0 and buyer.status=="Replied")
+check("repeat does not extend quiet window", buyer.requests.arcanite.lastAlertAt==start)
+local renewed=D.Process(s,event("Returning-Other","WTB Arcanite transmute again",start+180))
+check("quiet window boundary alerts anew", not renewed.repeated and s.current and buyer.status=="New" and buyer.unread==1)
+D.Process(s,event("Returning-Other","Done again",start+181,"CHAT_MSG_WHISPER_INFORM"))
+D,s=reload(s); buyer=s.threads["returning-other"]
+D.Process(s,event("Returning-Other","WTB Arcanite transmute next week",start+7*86400))
+check("returning buyer after week and reload alerts", s.current and buyer.status=="New" and buyer.unread==1)
+check("renewal keeps archive and original request", #s.order==1 and #buyer.messages==2 and buyer.requests.arcanite.text=="WTB Arcanite transmute")
+-- Existing 0.4.0 archives lack the new timestamps.
+buyer.requests.arcanite.lastAlertAt=nil; buyer.requests.arcanite.cycleStartedAt=nil
+buyer.requests.arcanite.time=start; buyer.requests.arcanite.alerted=true
+buyer.status="Dismissed"; buyer.unread=0; D.SaveHistory(s)
+D,s=reload(s); buyer=s.threads["returning-other"]
+D.Process(s,event("Returning-Other","WTB Arcanite transmute legacy archive",start+8*86400))
+check("legacy archived dismissed buyer can return", s.current and buyer.status=="New" and buyer.unread==1)
+
 print("PASS: " .. count .. " product regression checks")

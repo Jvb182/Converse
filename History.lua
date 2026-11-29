@@ -31,7 +31,8 @@ local function messageRecord(source)
 end
 local function requestRecord(source,key)
     if type(source)~="table" or type(source.text)~="string" or not validKey(key) then return nil end
-    return {text=source.text,latest=stringValue(source.latest,source.text),first=nonnegative(source.first),time=nonnegative(source.time),count=math.max(1,math.floor(nonnegative(source.count,1))),service=stringValue(source.service,key),reason=stringValue(source.reason,""),alerted=source.alerted==true,classification=validKind[source.classification] and source.classification or "possible"}
+    return {text=source.text,latest=stringValue(source.latest,source.text),first=nonnegative(source.first),time=nonnegative(source.time),count=math.max(1,math.floor(nonnegative(source.count,1))),service=stringValue(source.service,key),reason=stringValue(source.reason,""),alerted=source.alerted==true,
+        cycleStartedAt=number(source.cycleStartedAt),lastAlertAt=number(source.lastAlertAt),classification=validKind[source.classification] and source.classification or "possible"}
 end
 local function threadRecord(source,key)
     if type(source)~="table" or not validKey(key) or type(source.sender)~="string" or source.sender=="" then return nil end
