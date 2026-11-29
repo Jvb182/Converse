@@ -15,12 +15,15 @@ function methods:GetThumbTexture() return obj("Texture",self) end
 function methods:SetVertexColor() end
 function methods:SetPoint(...) self.point={...} end
 function methods:ClearAllPoints() self.point=nil end
-function methods:SetSize(w,h) self.width=w;self.height=h end
+function methods:SetSize(w,h)
+    local changed=self.width~=w or self.height~=h; self.width=w;self.height=h
+    if changed and self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self,w,h) end
+end
 function methods:SetWidth(w) self.width=w end
 function methods:SetHeight(h) self.height=h end
 function methods:GetWidth() return self.width end
 function methods:GetHeight() return self.height end
-function methods:GetCenter() return 960,540 end
+function methods:GetCenter() return self.centerX or 960,self.centerY or 540 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetParent() return self.parent end
 function methods:SetText(t) self.text=t; if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,false) end end
@@ -57,8 +60,12 @@ end
 function methods:SetFrameStrata(v) self.strata=v end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:SetBackdropColor(...) self.background={...} end
-for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetValueStep","SetOrientation","SetThumbTexture"}) do methods[name]=function() end end
+for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetValueStep","SetOrientation","SetThumbTexture","SetResizable","SetResizeBounds","StartSizing"}) do methods[name]=function() end end
 function CreateFrame(kind,name,parent) return obj(kind,parent,name) end
+function methods:StartMoving() self.moving=true end
+function methods:StartSizing(direction) self.sizing=direction end
+function methods:StopMovingOrSizing() self.moving=nil; self.sizing=nil end
+function methods:SetResizeBounds(...) self.resizeBounds={...} end
 UIParent=obj("Frame"); Minimap=obj("Frame"); GameTooltip=obj("Frame"); DEFAULT_CHAT_FRAME={AddMessage=function() end}
 STANDARD_TEXT_FONT="Fonts\\FRIZQT__.TTF"; UISpecialFrames={}; SlashCmdList={}
 function GetTime() return now end
@@ -235,12 +242,20 @@ check(offer.matchMode=="goods","offer mode control switches to finished-goods bu
 C.OpenSettings("Appearance")
 click(C.settings.body,"Theme: Charcoal")
 check(C.choiceMenu:IsShown() and C.db.theme=="Charcoal","theme menu shows direct choices without cycling")
-click(C.choiceMenu,"Midnight")
+check(#C.choiceMenu.items==25 and C.choiceMenu:GetHeight()<=314,"all themes use a bounded menu")
+C.choiceMenu.scroller.scripts.OnMouseWheel(C.choiceMenu.scroller,-1)
+check(C.choiceMenu.scroller:GetVerticalScroll()>0,"theme choices scroll with mouse wheel")
+C.choiceMenu.bar:SetValue(C.choiceMenu.maxScroll)
+check(C.choiceMenu.scroller:GetVerticalScroll()==C.choiceMenu.maxScroll,"last theme is reachable by scrollbar")
+click(C.choiceMenu.content,"Midnight")
 check(C.db.theme=="Midnight" and C.layoutDirty,"theme control applies immediately and schedules layout")
 C.settings.scripts.OnUpdate(C.settings,0)
 check(not C.layoutDirty and C.settings.background[3]==C.Themes.Midnight.panel[3],"layout refresh retains selected full palette")
 click(C.settings.body,"Font family: Friz Quadrata")
-click(C.choiceMenu,"Arial Narrow")
+for i,name in ipairs(C.FontNames) do check(C.choiceMenu.items[i].label.fontPath==C.Fonts[name],"font name previews its own typeface: "..name) end
+C.ApplyAppearance()
+check(C.choiceMenu.items[3].label.fontPath==C.Fonts.Morpheus,"font samples keep own typeface after theme repaint")
+click(C.choiceMenu.content,"Arial Narrow")
 C.settings.scripts.OnUpdate(C.settings,0)
 check(C.settings.body.pools.button[1].label.fontPath==C.Fonts["Arial Narrow"],"font control updates existing settings widgets")
 -- Appearance must affect actual UI widgets, not just preference values.
@@ -319,6 +334,14 @@ check(studio.card.background[1]==0.12,"native color swatch updates embedded popu
 ColorPickerFrame.info.cancelFunc()
 check(studio.card.background[1]==oldBackground[1],"cancel restores preview color immediately")
 ColorPickerFrame=oldPicker
+C.UseThemeColors(); ColorPickerFrame={SetupColorPickerAndShow=function(self,info) self.info=info end,GetColorRGB=function() return 0.64,0,0.66 end}
+local themeBefore=C.db.theme; local draftBeforePicker=t.draft
+check(C.OpenAppearanceColor("customBackground") and C.db.useCustomColors,"choosing a color directly activates overrides from theme mode")
+ColorPickerFrame.info.swatchFunc()
+check(C.Palette().panel[1]==0.64 and studio.card.background[1]==0.64,"direct color pick changes palette and live preview")
+ColorPickerFrame.info.cancelFunc()
+check(not C.db.useCustomColors and C.db.theme==themeBefore and t.draft==draftBeforePicker,"cancel direct color pick restores theme mode without changing drafts")
+ColorPickerFrame=oldPicker
 click(C.settings.body,"Apply warm gold look")
 check(C.db.useCustomColors and C.db.customAccent[1]==1 and studio.card.background[1]==C.Palette().card[1] and C.settings:IsShown(),"warm gold preset updates preview without leaving studio")
 C.db.baseFontSize=18; C.db.smallFontSize=16; C.db.focusFontSize=20; C.db.lineSpacing=10; C.db.width=520; C.ApplyAppearance()
@@ -342,6 +365,29 @@ C.OpenSettings("Attention")
 check(not studio:IsShown() and C.settings.guide:IsShown(),"other settings show contextual guidance instead of studio samples")
 C.panelPreview=nil; C.db=stylePrefs; C.session.db=C.db; C.ApplyAppearance()
 C.db.panelStyle="Messenger"; C.db.popupStyle="Glass"; C.db.baseFontSize=13; C.db.smallFontSize=11; C.db.focusFontSize=14; C.ApplyAppearance()
+C.ToggleInbox(t.key); C.RefreshComposer()
+for _,surface in ipairs({C.inbox.reply.inputBackground,C.inbox.reply.scroll}) do
+    C.inbox.reply.editor:ClearFocus(); surface.scripts.OnMouseDown(surface,"LeftButton")
+    check(C.inbox.reply.editor:HasFocus(),"whole reply input surface focuses bound editor")
+end
+C.inbox.reply.editor:ClearFocus(); C.panelPreview=true
+C.inbox.reply.inputBackground.scripts.OnMouseDown(C.inbox.reply.inputBackground,"LeftButton")
+check(not C.inbox.reply.editor:HasFocus(),"sample input surface never focuses live editor")
+C.panelPreview=nil
+local draftBeforeResize=t.draft; local sendsBeforeResize=#sends
+C.inbox.dragHeader.scripts.OnDragStart()
+check(C.inbox.moving,"header starts native window drag")
+C.inbox.centerX=1100; C.inbox.centerY=600; C.inbox.dragHeader.scripts.OnDragStop()
+check(not C.inbox.moving and C.db.inboxX==140 and C.db.inboxY==60,"header drag stores position")
+C.inbox.resizeGrip.scripts.OnMouseDown(C.inbox.resizeGrip,"LeftButton")
+check(C.inbox.sizing=="BOTTOMRIGHT","resize grip starts native corner resize")
+check(C.inbox.resizeBounds[1]==760 and C.inbox.resizeBounds[4]==1000,"native resize has usable minimum and maximum dimensions")
+C.inbox:SetSize(1024,760)
+check(C.inbox.detail.width==1024-352 and C.inbox.people.viewHeight==620,"resize reflows transcript width and people viewport")
+check(C.inbox.reply:GetWidth()==698 and C.inbox.reply.editor:GetWidth()==658,"resize reflows entire composer input")
+C.inbox.resizeGrip.scripts.OnMouseUp()
+check(C.db.inboxWidth==1024 and C.db.inboxHeight==760 and not C.inbox.sizing,"resize stores dimensions on release")
+check(t.draft==draftBeforeResize and #sends==sendsBeforeResize,"moving resizing and focusing do not send or alter draft")
 C.inbox:Hide()
 C.db.inboxLimit=20; C.db.messageLimit=10
 for i=1,45 do C.HandleEvent("CHAT_MSG_WHISPER","Saved conversation "..i,"Archive"..i.."-Home","",nil,nil,nil,nil,nil,nil,nil,3000+i) end
@@ -395,10 +441,15 @@ check(not F.wizard:IsShown() and not F.pendingSetup,"explicit skip prevents repe
 local G={}; ConverseDB=retainedPrefs; ConverseHistoryDB=retainedHistory; loadAddon(G)
 G.HandleEvent("ADDON_LOADED","Converse"); G.HandleEvent("PLAYER_ENTERING_WORLD")
 check(G.session.threads[archived.key].draft=="Draft that must survive reload","runtime reload restores exact per-thread draft")
+check(G.inbox:GetWidth()==1024 and G.inbox:GetHeight()==760,"reload restores resized chat window")
+check(G.inbox.point[4]==140 and G.inbox.point[5]==60,"reload restores dragged window position")
 check(#G.session.threads[archived.key].messages==37 and #G.session.order==#retainedHistory.order,"runtime reload restores complete paged history")
 check(not G.session.current and #G.session.queue==0,"restored history does not replay old notifications")
 local restoredBN=G.session.threads[bn.key]
 check(restoredBN and restoredBN.routeNeedsConfirmation,"restored Battle.net routes require fresh identity resolution")
+G.OpenSettings("Conversations"); click(G.settings.body,"Reset chat window position and size")
+check(G.inbox:GetWidth()==900 and G.inbox:GetHeight()==660 and G.db.inboxX==0 and G.db.inboxY==0,"window layout can be reset from settings")
+check(G.session.threads[archived.key].draft=="Draft that must survive reload","window reset keeps saved drafts")
 G.OpenSettings("Conversations"); click(G.settings.body,"Clear history")
 check(#G.session.order>0,"clear history asks before deleting")
 click(G.settings.body,"Cancel"); check(#G.session.order>0,"cancel keeps saved conversations")

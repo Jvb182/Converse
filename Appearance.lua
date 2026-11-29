@@ -92,7 +92,7 @@ function C.AppearanceSettings(body,W)
     W.label(body,C.db.useCustomColors and "Custom colors are active over the theme. To see a different theme's colors, choose Use theme colors below." or "Theme colors are active. Customize starts from your selected theme, so enabling it keeps the same look.",true)
     W.rowButton(body,"Customize current theme colors",C.CustomizeThemeColors)
     W.rowButton(body,"Use theme colors (turn overrides off)",C.UseThemeColors)
-    W.label(body,"Choose a color after customizing. The picker previews changes live; Cancel restores the previous color.",true)
+    W.label(body,"Choose any color to customize your look. The picker activates custom colors and previews changes live; Cancel restores your previous look.",true)
     for _,entry in ipairs({{"Window background","customBackground"},{"Primary text","customText"},{"Borders","customBorder"},{"Conversation accent","customAccent"}}) do
         local title,key=entry[1],entry[2]
         W.rowButton(body,"Choose color: "..title,function() C.OpenAppearanceColor(key) end)

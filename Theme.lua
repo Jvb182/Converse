@@ -15,6 +15,30 @@ C.Themes={
     Parchment={light=true,panel={0.94,0.88,0.74},button={0.84,0.75,0.57},border={0.48,0.38,0.23},text={0.19,0.13,0.07},muted={0.36,0.27,0.17},title={0.13,0.08,0.03},strong={0.50,0.24,0.015},warning={0.68,0.08,0.04}},
     ["High contrast"]={panel={0,0,0},button={0.08,0.08,0.08},border={0.82,0.87,0.9},text={1,1,1},muted={0.86,0.90,0.93},title={1,1,1},strong={1,0.88,0.2},warning={1,0.42,0.4}}
 }
+-- Additional palettes retain the shared surface and contrast rules. Each has
+-- its own background hue, controls, and border; accents remain independent.
+local extraThemes={
+    {"Obsidian",0.018,0.020,0.025}, {"Slate",0.075,0.095,0.12},
+    {"Graphite",0.085,0.085,0.09}, {"Espresso",0.10,0.065,0.045},
+    {"Bronze",0.12,0.085,0.04}, {"Ember",0.13,0.055,0.025},
+    {"Crimson",0.12,0.025,0.045}, {"Rosewood",0.12,0.055,0.075},
+    {"Plum",0.095,0.04,0.10}, {"Amethyst",0.07,0.045,0.14},
+    {"Deep sea",0.025,0.065,0.095}, {"Ocean",0.025,0.095,0.12},
+    {"Pine",0.025,0.075,0.055}, {"Emerald",0.025,0.11,0.075},
+    {"Ivory",0.97,0.95,0.89,true}, {"Linen",0.92,0.90,0.85,true},
+    {"Sandstone",0.91,0.85,0.76,true}, {"Rose quartz",0.97,0.88,0.90,true},
+    {"Lavender",0.91,0.88,0.97,true}, {"Ice",0.86,0.95,0.98,true}
+}
+for _,entry in ipairs(extraThemes) do
+    local name=entry[1]; local light=entry[5]
+    local palette=C.Copy(light and C.Themes.Light or C.Themes.Charcoal)
+    palette.panel={entry[2],entry[3],entry[4]}; palette.button={}; palette.border={}
+    for i=1,3 do
+        palette.button[i]=light and palette.panel[i]*0.89 or palette.panel[i]*0.9+0.065
+        palette.border[i]=light and palette.panel[i]*0.52 or palette.panel[i]*0.8+0.19
+    end
+    C.Themes[name]=palette; C.ThemeNames[#C.ThemeNames+1]=name
+end
 local accents={teal={0.25,0.85,0.75},blue={0.35,0.65,1},gold={1,0.76,0.34},purple={0.75,0.55,1}}
 local lightAccents={teal={0.015,0.36,0.31},blue={0.025,0.28,0.60},gold={0.47,0.28,0.015},purple={0.37,0.13,0.57}}
 local function mix(a,b,amount)
@@ -69,7 +93,8 @@ function C.FontSpec(role)
     local db=C.db or C.defaults
     local sizes={body=db.baseFontSize,button=db.baseFontSize,small=db.smallFontSize,meta=db.smallFontSize,accent=db.baseFontSize,onAccent=db.baseFontSize,title=db.titleFontSize,section=db.baseFontSize+2,message=db.fontSize,focus=db.focusFontSize}
     local outlines={None="",Outline="OUTLINE",["Thick outline"]="THICKOUTLINE"}
-    return C.Fonts[db.fontFace] or C.Fonts["Friz Quadrata"],sizes[role] or db.baseFontSize,outlines[db.fontOutline] or ""
+    local sample=type(role)=="string" and role:match("^font:(.+)$")
+    return C.Fonts[sample or db.fontFace] or C.Fonts["Friz Quadrata"],sizes[role] or db.baseFontSize,outlines[db.fontOutline] or ""
 end
 local frames=setmetatable({},{__mode="k"})
 local texts=setmetatable({},{__mode="k"})
@@ -133,12 +158,28 @@ end
 -- Native color picker: modern Forever first; older API retained for compatibility.
 function C.OpenAppearanceColor(key)
     local db=C.db; if not db or type(db[key])~="table" or not ColorPickerFrame then return false end
+    local colorKeys={"customBackground","customText","customBorder","customAccent"}
+    local allowed=false; for _,name in ipairs(colorKeys) do if name==key then allowed=true end end
+    if not allowed then return false end
+    local previous={useCustomColors=db.useCustomColors}
+    for _,name in ipairs(colorKeys) do previous[name]=C.Copy(db[name]) end
+    if not db.useCustomColors then
+        local palette=C.Palette()
+        db.customBackground=C.Copy(palette.panel); db.customText=C.Copy(palette.text)
+        db.customBorder=C.Copy(palette.border); db.customAccent=C.Copy(palette.accent)
+    end
+    db.useCustomColors=true
     local old=C.Copy(db[key]); local picker=ColorPickerFrame
+    C.ApplyAppearance(); C.layoutDirty=true
     local function update()
         local r,g,b=picker:GetColorRGB(); db[key]={r,g,b}; C.ApplyAppearance()
         if C.RefreshFocus then C.RefreshFocus() end
     end
-    local function cancel() db[key]=C.Copy(old); C.ApplyAppearance(); if C.RefreshFocus then C.RefreshFocus() end end
+    local function cancel()
+        db.useCustomColors=previous.useCustomColors
+        for _,name in ipairs(colorKeys) do db[name]=C.Copy(previous[name]) end
+        C.ApplyAppearance(); C.layoutDirty=true; if C.RefreshFocus then C.RefreshFocus() end
+    end
     if picker.SetupColorPickerAndShow then
         picker:SetupColorPickerAndShow({r=old[1],g=old[2],b=old[3],hasOpacity=false,swatchFunc=update,cancelFunc=cancel})
     else

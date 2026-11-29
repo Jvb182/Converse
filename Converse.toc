@@ -2,7 +2,7 @@
 ## Title: Converse
 ## Notes: Clean conversations, focused alerts, and optional service matching.
 ## Author: Warlock
-## Version: 0.5.0
+## Version: 0.6.0
 ## SavedVariables: ConverseDB
 ## SavedVariablesPerCharacter: ConverseHistoryDB
 Core.lua

@@ -1,4 +1,4 @@
-# Converse 0.5.0 verification
+# Converse 0.6.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,17 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **939 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 293 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **1,478 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 319 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 771 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.6.0 themes, color picking, and window interaction
+
+Twenty additional palettes bring the catalog to 25 themes, with contrast and persistence validation for every palette. The bounded theme menu scrolls with a wheel or scrollbar and reveals the selected item on open. Font choices use their own typefaces, including after a theme repaint and when the same menu widgets are reused for other settings.
+
+The owner's screenshot exposed a custom color picker opening while theme colors remained active. Opening a color picker now activates overrides based on the current visible palette. Modern and legacy callbacks update the effective palette immediately; Cancel restores all previous custom colors and the original theme/custom mode. No separate Customize step is required.
+
+The chat window has a dedicated header drag surface and bottom-right resize grip. Native size limits are 760×560 to 1400×1000; available-screen scaling still applies. Transcript, people viewport, header actions, and composer geometry reflow on size changes. Size and center-relative position persist in preferences and restore through the real addon-load lifecycle. A settings action resets window geometry without changing drafts. Both the reply background and scroll viewport forward clicks to the bound editor; samples remain read-only. Tests cover geometry updates, native sizing/drag callbacks, persistence, reset, complete input-area focus, and absence of sends or draft edits during window manipulation.
+
+In-game follow-up: browse all 25 themes, inspect the four font samples, pick a custom color directly from theme mode and confirm/cancel, drag the chat header, resize using //, reload to verify geometry, and click blank/padded parts of the reply input. Native hit testing and font rasterization still require this live check.
 
 ## 0.5.0 live appearance studio
 

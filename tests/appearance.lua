@@ -21,7 +21,7 @@ eq(db.customBackground[1],0,"color minimum bounded"); eq(db.customBackground[2],
 eq(db.customBackground[3],C.defaults.customBackground[3],"invalid color safely defaults")
 eq(db.fontShadow,true,"invalid shadow safely defaults")
 C.db=C.Preferences({})
-eq(#C.ThemeNames,5,"five themes provided"); eq(#C.FontNames,4,"four stock fonts provided")
+eq(#C.ThemeNames,25,"twenty-five themes provided"); eq(#C.FontNames,4,"four stock fonts provided")
 eq(#C.PopupStyles,3,"three popup layouts provided"); eq(#C.PanelStyles,2,"two chat panel layouts provided")
 eq(C.defaults.popupStyle,"Glass","modern popup layout is default")
 eq(C.defaults.panelStyle,"Messenger","message bubble panel layout is default")
@@ -33,6 +33,7 @@ local function luminance(color)
     return 0.2126*channel(color[1])+0.7152*channel(color[2])+0.0722*channel(color[3])
 end
 for _,name in ipairs(C.ThemeNames) do
+    eq(C.Preferences({theme=name}).theme,name,name.." selection survives preference validation")
     local palette=C.GetPalette(name,"teal")
     local a,b=luminance(palette.panel),luminance(palette.text)
     local contrast=(math.max(a,b)+0.05)/(math.min(a,b)+0.05)
@@ -51,6 +52,8 @@ for _,name in ipairs(C.ThemeNames) do
     local accentLum,textLum=luminance(palette.accent),luminance(palette.onAccent)
     check((math.max(accentLum,textLum)+0.05)/(math.min(accentLum,textLum)+0.05)>=4.5,name.." primary action text has readable accent contrast")
 end
+local themeSet={}
+for _,name in ipairs(C.ThemeNames) do check(not themeSet[name],"theme name is unique: "..name); themeSet[name]=true end
 local first=C.GetPalette("Charcoal","teal"); first.text[1]=0
 check(C.GetPalette("Charcoal","teal").text[1]>0,"palette callers cannot mutate theme definitions")
 C.db.theme="Light"; check(C.Palette().light,"light palette selected")
@@ -136,6 +139,15 @@ C.db.customAccent={0.4,0.5,0.6}; check(C.OpenAppearanceColor("customAccent"),"na
 config.swatchFunc(); eq(C.db.customAccent[1],0.1,"picker selection commits color")
 config.cancelFunc(); eq(C.db.customAccent[1],0.4,"picker cancel restores previous color")
 check(not C.OpenAppearanceColor("notAColor"),"invalid picker target rejected")
+local modernPicker=ColorPickerFrame; local priorAccent=C.Copy(C.db.customAccent)
+C.db.useCustomColors=false
+ColorPickerFrame={Hide=function() end,Show=function() end,SetColorRGB=function() end,GetColorRGB=function() return 0.7,0.1,0.6 end}
+check(C.OpenAppearanceColor("customAccent") and C.db.useCustomColors,"legacy picker enables custom colors directly")
+ColorPickerFrame.func()
+eq(C.Palette().accent[1],0.7,"legacy color callback updates effective palette")
+ColorPickerFrame.cancelFunc()
+check(not C.db.useCustomColors and C.db.customAccent[1]==priorAccent[1],"legacy cancel restores complete previous mode and colors")
+ColorPickerFrame=modernPicker
 -- Every appearance control maps to a persisted default, and reset is scoped.
 local controls,actions={},{}; local W={label=function() end}
 local previews=0

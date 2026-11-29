@@ -37,7 +37,7 @@ end
 local function movable(f,save)
     f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart",function(self) if not C.db.locked or self~=C.focus then self:StartMoving() end end)
-    f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing(); if save then local x,y=self:GetCenter(); local px,py=UIParent:GetCenter(); C.db.x=x-px/C.db.scale; C.db.y=y-py/C.db.scale end end)
+    f:SetScript("OnDragStop",function(self) self:StopMovingOrSizing(); if save=="inbox" then C.SaveInboxPosition(self) elseif save then local x,y=self:GetCenter(); local px,py=UIParent:GetCenter(); C.db.x=x-px/C.db.scale; C.db.y=y-py/C.db.scale end end)
 end
 local function applyFocusPosition()
     if not C.focus then return end
@@ -137,8 +137,13 @@ local function canvas(parent,w,h,x,y)
     bar:SetBackdrop({bgFile=white}); bar:SetBackdropColor(0.10,0.15,0.18,1); bar:SetThumbTexture(white)
     local thumb=bar:GetThumbTexture(); if thumb then thumb:SetSize(8,32); thumb:SetVertexColor(0.25,0.65,0.61) end
     bar:SetScript("OnValueChanged",function(_,v) sf:SetVerticalScroll(v) end)
-    sf:EnableMouseWheel(true); sf:SetScript("OnMouseWheel",function(self,d) bar:SetValue(math.max(0,math.min(math.max(0,body:GetHeight()-h),self:GetVerticalScroll()-d*38))) end)
+    sf:EnableMouseWheel(true); sf:SetScript("OnMouseWheel",function(self,d) bar:SetValue(math.max(0,math.min(math.max(0,body:GetHeight()-body.viewHeight),self:GetVerticalScroll()-d*38))) end)
     body.pools={}; body.used={}; body.y=-4; body.width=w-26; body.scroller=sf; body.scrollbar=bar; body.viewHeight=h; return body
+end
+local function resizeCanvas(body,w,h,x,y)
+    body:SetWidth(w-20); body.width=w-26; body.viewHeight=h
+    body.scroller:ClearAllPoints(); body.scroller:SetPoint("TOPLEFT",x,y); body.scroller:SetSize(w,h)
+    body.scrollbar:ClearAllPoints(); body.scrollbar:SetPoint("TOPLEFT",x+w-12,y); body.scrollbar:SetHeight(h)
 end
 local function pooled(body,kind,factory)
     body.used[kind]=(body.used[kind] or 0)+1; local i=body.used[kind]; local p=body.pools[kind] or {}; body.pools[kind]=p
@@ -274,21 +279,40 @@ local function choice(body,title,key,options,obj)
     obj=obj or C.db; local b
     b=rowButton(body,title..": "..tostring(obj[key]),function()
         local menu=C.choiceMenu
-        if not menu then menu=frame("Frame",C.settings,body.width-10,40); C.choiceMenu=menu; menu.items={}; menu:SetFrameStrata("TOOLTIP"); menu:SetClampedToScreen(true) end
+        if not menu then
+            menu=frame("Frame",C.settings,body.width-10,40); C.choiceMenu=menu; menu.items={}; menu:SetFrameStrata("TOOLTIP"); menu:SetClampedToScreen(true)
+            menu.scroller=CreateFrame("ScrollFrame",nil,menu); menu.scroller:SetPoint("TOPLEFT",4,-4)
+            menu.content=CreateFrame("Frame",nil,menu.scroller); menu.scroller:SetScrollChild(menu.content)
+            menu.bar=CreateFrame("Slider",nil,menu,"BackdropTemplate"); menu.bar:SetPoint("TOPRIGHT",-5,-4); menu.bar:SetWidth(8); menu.bar:SetOrientation("VERTICAL"); menu.bar:SetThumbTexture(white); C.StyleFrame(menu.bar,"rail")
+            menu.bar:SetScript("OnValueChanged",function(_,v) menu.scroller:SetVerticalScroll(v) end)
+            menu.scroller:EnableMouseWheel(true); menu.scroller:SetScript("OnMouseWheel",function(_,delta)
+                menu.bar:SetValue(math.max(0,math.min(menu.maxScroll,menu.scroller:GetVerticalScroll()-delta*menu.rowHeight)))
+            end)
+        end
         if menu:IsShown() and menu.owner==b then menu:Hide(); return end
-        menu.owner=b; menu:ClearAllPoints(); menu:SetPoint("TOPLEFT",b,"BOTTOMLEFT",0,-2); menu:SetWidth(b:GetWidth()); menu:SetHeight(#options*34+8)
+        menu.owner=b; menu:ClearAllPoints(); menu:SetPoint("TOPLEFT",b,"BOTTOMLEFT",0,-2); menu:SetWidth(b:GetWidth())
+        menu.rowHeight=math.max(34,C.db.baseFontSize+C.db.lineSpacing+14)
+        local total=#options*menu.rowHeight; local viewport=math.min(total,306)
+        menu:SetHeight(viewport+8); menu.scroller:SetSize(menu:GetWidth()-24,viewport); menu.content:SetSize(menu:GetWidth()-24,total)
+        menu.bar:SetHeight(viewport); menu.maxScroll=math.max(0,total-viewport); menu.bar:SetMinMaxValues(0,menu.maxScroll); menu.bar:SetShown(menu.maxScroll>0)
+        menu.selectedOffset=0
         for _,item in ipairs(menu.items) do item:Hide() end
         for i,value in ipairs(options) do
             local option=value
             local item=menu.items[i]
-            if not item then item=button(menu,"",4,-4-(i-1)*34,menu:GetWidth()-8,function() end); menu.items[i]=item end
-            item:SetWidth(menu:GetWidth()-8); item.label:SetWidth(menu:GetWidth()-28); item.label:SetText((obj[key]==option and "• " or "")..option)
+            if not item then item=button(menu.content,"",0,0,menu:GetWidth()-24,function() end); menu.items[i]=item end
+            item:ClearAllPoints(); item:SetPoint("TOPLEFT",0,-(i-1)*menu.rowHeight); item:SetSize(menu:GetWidth()-24,menu.rowHeight-4)
+            item.label:SetWidth(menu:GetWidth()-44); item.label:SetText((obj[key]==option and "• " or "")..option)
+            C.StyleText(item.label,key=="fontFace" and "font:"..option or "button")
             C.StyleFrame(item,obj[key]==option and "active" or "button")
-            item:SetScript("OnClick",function() obj[key]=option; b.label:SetText(title..": "..tostring(option)); menu:Hide(); changed() end); item:Show()
+            item:SetScript("OnClick",function() obj[key]=option; b.label:SetText(title..": "..tostring(option)); C.StyleText(b.label,key=="fontFace" and "font:"..option or "button"); menu:Hide(); changed() end); item:Show()
+            if obj[key]==option then menu.selectedOffset=(i-1)*menu.rowHeight end
         end
+        menu.bar:SetValue(math.min(menu.maxScroll,menu.selectedOffset or 0))
         menu:Show()
     end)
     C.StyleFrame(b,"button")
+    C.StyleText(b.label,key=="fontFace" and "font:"..tostring(obj[key]) or "button")
     if not b.chevron then b.chevron=text(b,"›",0,0,20,16); b.chevron:ClearAllPoints(); b.chevron:SetPoint("RIGHT",-8,0) end
     b.chevron:Show(); C.StyleText(b.chevron,"accent")
     local oldHeight=b:GetHeight(); b.label:SetWidth(body.width-52)
@@ -406,6 +430,7 @@ function C.RenderSettings(category)
         check(b,"Enable Converse","enabled"); check(b,"Show minimap launcher","minimap")
         check(b,"Send replies with Enter (Shift+Enter for a new line)","enterToSend")
         step(b,"Conversations per page","inboxLimit",20,200,20); step(b,"Messages per page","messageLimit",10,100,10)
+        rowButton(b,"Reset chat window position and size",C.ResetInboxLayout)
         label(b,"Page sizes only change how much is drawn at once. Older conversations, messages, and drafts remain saved.",true)
         label(b,"Inbox keybinding",false); label(b,"Open Game Menu > Key Bindings > Converse to bind the inbox and dismiss actions. No key is assigned automatically.",true)
         rowButton(b,"Replay first-time setup",function() C.settings:Hide(); C.ShowSetup(1) end)
@@ -468,6 +493,7 @@ function C.RefreshComposer()
     ui.recipient:SetText("Reply to "..thread.sender..(thread.transport=="bnet" and "  (Battle.net)" or ""))
     local top=16+math.max(20,ui.recipient:GetStringHeight())
     ui.scroll:ClearAllPoints(); ui.scroll:SetPoint("TOPLEFT",12,-top); ui.scroll:SetHeight(math.max(44,106-top))
+    ui.editor:SetHeight(math.max(70,ui.scroll:GetHeight()))
     ui.inputBackground:ClearAllPoints(); ui.inputBackground:SetPoint("TOPLEFT",10,-top+2); ui.inputBackground:SetHeight(ui.scroll:GetHeight()+4)
     C.StyleText(ui.editor,"message")
     local pending=thread.pendingReply~=nil
@@ -478,6 +504,33 @@ function C.RefreshComposer()
     local p=C.Palette(); local color=thread.replyError and p.warning or p.muted
     ui.status:SetTextColor(color[1],color[2],color[3])
     ui:Show()
+end
+function C.SaveInboxPosition(panel)
+    local x,y=panel:GetCenter(); local px,py=UIParent:GetCenter()
+    local ratio=UIParent:GetEffectiveScale()/panel:GetEffectiveScale()
+    C.db.inboxX=x-px*ratio; C.db.inboxY=y-py*ratio
+end
+function C.LayoutInbox(w,h)
+    local inbox=C.inbox; if not inbox or not inbox.reply then return end
+    local rw=w-326; local replyY=h-206
+    resizeCanvas(inbox.people,252,h-140,22,-120)
+    resizeCanvas(inbox.detail,rw,replyY-136,300,-120)
+    inbox.rail:SetHeight(h-120)
+    inbox.peerName:SetWidth(math.max(100,w-630))
+    for i,b in ipairs({inbox.setupButton,inbox.settingsButton,inbox.closeButton}) do
+        b:ClearAllPoints(); b:SetPoint("TOPRIGHT",inbox,"TOPRIGHT",-230+(i-1)*110,-18)
+    end
+    inbox.dismissPeer:ClearAllPoints(); inbox.dismissPeer:SetPoint("TOPRIGHT",-24,-79)
+    local reply=inbox.reply; reply:ClearAllPoints(); reply:SetPoint("TOPLEFT",300,-replyY); reply:SetWidth(rw)
+    reply.recipient:SetWidth(rw-24); reply.scroll:SetWidth(rw-28); reply.editor:SetWidth(rw-40); reply.inputBackground:SetWidth(rw-20)
+    reply.send:ClearAllPoints(); reply.send:SetPoint("TOPLEFT",rw-116,-120); reply.status:SetWidth(rw-140)
+    if inbox.dragHeader then inbox.dragHeader:SetWidth(w-350) end
+    if inbox.moveHint then inbox.moveHint:SetWidth(w-370) end
+    C.RefreshInbox()
+end
+function C.ResetInboxLayout()
+    C.db.inboxWidth=C.defaults.inboxWidth; C.db.inboxHeight=C.defaults.inboxHeight; C.db.inboxX=0; C.db.inboxY=0
+    C.inbox:ClearAllPoints(); C.inbox:SetPoint("CENTER",UIParent,"CENTER",0,0); C.inbox:SetSize(C.db.inboxWidth,C.db.inboxHeight); C.ApplyAppearance()
 end
 function C.SendCurrentReply()
     if C.panelPreview then return false end
@@ -736,13 +789,13 @@ function C.CreateUI()
         if (C.focusElapsed or 0)>=C.db.duration then if C.preview then C.preview=nil else C.Advance(C.session) end; C.focusItem=nil; C.RefreshFocus() end
         local item=C.preview or C.session.current; if item then f.age:SetText((f.category or "NEW MESSAGE").."  ·  "..age(item.time)) end
     end); f:Hide()
-    local inbox=frame("Frame",UIParent,900,660); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox); inbox.shadow=shadow(inbox)
+    local inbox=frame("Frame",UIParent,C.db.inboxWidth,C.db.inboxHeight); C.inbox=inbox; inbox:SetPoint("CENTER",UIParent,"CENTER",C.db.inboxX,C.db.inboxY); inbox:SetFrameStrata("DIALOG"); movable(inbox,"inbox"); inbox.shadow=shadow(inbox)
     text(inbox,"Converse",22,-20,220,22); text(inbox,"PRIVATE  ·  SAVED LOCALLY",22,-51,252,11)
     inbox.peerName=text(inbox,"Your messages",300,-22,246,20); inbox.peerName:SetHeight(28)
     inbox.peerMeta=text(inbox,"A quieter place to keep in touch",300,-52,260,11)
     inbox.rail=frame("Frame",inbox,268,540); inbox.rail:SetPoint("TOPLEFT",12,-112); C.StyleFrame(inbox.rail,"rail")
     inbox.setupButton=button(inbox,"Setup",570,-18,100,function() if C.panelPreview then C.ToggleInbox() else C.ShowSetup(1) end end)
-    button(inbox,"Settings",680,-18,100,function() C.OpenSettings() end); button(inbox,"Close",790,-18,90,function() inbox:Hide(); C.panelPreview=nil end)
+    inbox.settingsButton=button(inbox,"Settings",680,-18,100,function() C.OpenSettings() end); inbox.closeButton=button(inbox,"Close",790,-18,90,function() inbox:Hide(); C.panelPreview=nil end)
     C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,252,function()
         local options={"All","New","Replied","Dismissed","Possible Leads"}; local idx=1; for i,v in ipairs(options) do if C.inboxFilter==v then idx=i%#options+1 end end; C.inboxFilter=options[idx]; C.inbox.filter.label:SetText(C.inboxFilter); C.RefreshInbox()
     end); inbox.filter=filter
@@ -778,6 +831,11 @@ function C.CreateUI()
         else C.SendCurrentReply() end
     end)
     reply.editor:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    local function focusReply(_,mouseButton)
+        if mouseButton=="LeftButton" and not C.panelPreview and C.session.threads[reply.editor.boundKey or ""] then reply.editor:SetFocus() end
+    end
+    reply.inputBackground:EnableMouse(true); reply.inputBackground:SetScript("OnMouseDown",focusReply)
+    reply.scroll:EnableMouse(true); reply.scroll:SetScript("OnMouseDown",focusReply)
     reply.send=primary(button(reply,"Send",458,-120,100,C.SendCurrentReply))
     reply.status=text(reply,"",12,-120,434,11); reply:Hide()
     inbox:SetScript("OnHide",function() reply.editor:ClearFocus() end)
@@ -787,7 +845,26 @@ function C.CreateUI()
         for _,thread in pairs(C.session.threads) do if not C.CheckReplyTimeout(thread,GetTime()) then C.SaveHistoryThread(C.session,thread) end end
         C.RefreshComposer()
     end)
-    inbox:Hide()
+    inbox.dragHeader=CreateFrame("Frame",nil,inbox); inbox.dragHeader:SetPoint("TOPLEFT",12,-8); inbox.dragHeader:SetSize(inbox:GetWidth()-350,64)
+    inbox.dragHeader:EnableMouse(true); inbox.dragHeader:RegisterForDrag("LeftButton")
+    inbox.dragHeader:SetScript("OnDragStart",function() inbox:StartMoving() end)
+    inbox.dragHeader:SetScript("OnDragStop",function() inbox:StopMovingOrSizing(); C.SaveInboxPosition(inbox) end)
+    inbox:SetResizable(true)
+    if inbox.SetResizeBounds then inbox:SetResizeBounds(760,560,1400,1000)
+    else if inbox.SetMinResize then inbox:SetMinResize(760,560) end; if inbox.SetMaxResize then inbox:SetMaxResize(1400,1000) end end
+    inbox.resizeGrip=button(inbox,"//",0,0,28,function() end); inbox.resizeGrip:ClearAllPoints(); inbox.resizeGrip:SetPoint("BOTTOMRIGHT",-4,4); inbox.resizeGrip:SetHeight(24)
+    inbox.moveHint=text(inbox,"Drag header to move · // to resize",0,0,inbox:GetWidth()-370,11); inbox.moveHint:ClearAllPoints(); inbox.moveHint:SetPoint("BOTTOMLEFT",300,10)
+    inbox.resizeGrip:SetScript("OnMouseDown",function(_,mouseButton) if mouseButton=="LeftButton" then inbox.resizing=true; inbox:StartSizing("BOTTOMRIGHT") end end)
+    local function finishResize()
+        if not inbox.resizing then return end
+        inbox.resizing=nil; inbox:StopMovingOrSizing()
+        C.db.inboxWidth=math.floor(math.max(760,math.min(1400,inbox:GetWidth()))); C.db.inboxHeight=math.floor(math.max(560,math.min(1000,inbox:GetHeight())))
+        inbox:SetSize(C.db.inboxWidth,C.db.inboxHeight); C.SaveInboxPosition(inbox); C.ApplyAppearance()
+    end
+    inbox.resizeGrip:SetScript("OnMouseUp",finishResize)
+    inbox:SetScript("OnHide",function() finishResize(); reply.editor:ClearFocus() end)
+    inbox:SetScript("OnSizeChanged",function(_,w,h) C.LayoutInbox(w,h) end)
+    C.LayoutInbox(inbox:GetWidth(),inbox:GetHeight()); inbox:Hide()
     local settings=frame("Frame",UIParent,1220,720); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings); settings.shadow=shadow(settings)
     text(settings,"Converse",24,-22,300,22); text(settings,"SETTINGS  /  YOUR SPACE, YOUR STYLE",24,-58,700,11)
     button(settings,"Setup",890,-22,90,function() C.ShowSetup(1) end)
