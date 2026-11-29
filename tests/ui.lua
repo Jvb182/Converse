@@ -7,6 +7,7 @@ local function obj(kind,parent,name)
     all[#all+1]=f; if name then _G[name]=f end; return f
 end
 function methods:SetScript(k,v) self.scripts[k]=v end
+function methods:GetScript(k) return self.scripts[k] end
 function methods:RegisterEvent(e) check(not self.events[e],"duplicate event registration "..e); self.events[e]=true end
 function methods:IsEventRegistered(e) return self.events[e] or false end
 function methods:CreateFontString() return obj("FontString",self) end
@@ -46,6 +47,7 @@ function methods:SetShown(v) if v then self:Show() else self:Hide() end end
 function methods:Show() self.shown=true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
 function methods:Hide() self.shown=false; if self.scripts.OnHide then self.scripts.OnHide(self) end end
 function methods:IsShown() return self.shown end
+function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function methods:IsMouseOver() return false end
 function methods:HasFocus() return self.focus end
 function methods:ClearFocus() if self.focus then self.focus=false; if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end end end
@@ -87,7 +89,7 @@ function IsShiftKeyDown() return false end
 function IsControlKeyDown() return false end
 function PlaySound() sounds=sounds+1 end
 local function loadAddon(namespace)
-    for _,file in ipairs({"Core.lua","Professions.lua","Shapes.lua","Theme.lua","Appearance.lua","Composer.lua","History.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
+    for _,file in ipairs({"Core.lua","Professions.lua","Shapes.lua","Theme.lua","Appearance.lua","Composer.lua","Conversations.lua","History.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
 end
 local C={}; loadAddon(C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
@@ -434,7 +436,7 @@ C.inbox.resizeGrip.scripts.OnMouseDown(C.inbox.resizeGrip,"LeftButton")
 check(C.inbox.sizing=="BOTTOMRIGHT","resize grip starts native corner resize")
 check(C.inbox.resizeBounds[1]==760 and C.inbox.resizeBounds[4]==1000,"native resize has usable minimum and maximum dimensions")
 C.inbox:SetSize(1024,760)
-check(C.inbox.detail.width==1024-352 and C.inbox.people.viewHeight==620,"resize reflows transcript width and people viewport")
+check(C.inbox.detail.width==1024-352 and C.inbox.people.viewHeight==584,"resize reflows transcript width and people viewport")
 check(C.inbox.reply:GetWidth()==698 and C.inbox.reply.editor:GetWidth()==658,"resize reflows entire composer input")
 C.inbox.resizeGrip.scripts.OnMouseUp()
 check(C.db.inboxWidth==1024 and C.db.inboxHeight==760 and not C.inbox.sizing,"resize stores dimensions on release")
@@ -546,4 +548,90 @@ check(#G.db.services==#retainedPrefs.services and G.db.theme==retainedPrefs.them
 G.HandleEvent("PLAYER_LOGOUT")
 local H={}; loadAddon(H); H.HandleEvent("ADDON_LOADED","Converse")
 check(#H.session.order==0,"cleared archive stays empty after next reload")
+-- Exercise the six conversation improvements through the actual UI/runtime.
+local J={}; ConverseDB={setupComplete=true,messageLimit=10}; ConverseHistoryDB=nil; loadAddon(J); J.HandleEvent("ADDON_LOADED","Converse")
+local line=20000
+local function receive(kind,body,sender,channel)
+    line=line+1; J.HandleEvent(kind,body,sender,"",nil,nil,nil,nil,nil,channel,nil,line)
+end
+receive("CHAT_MSG_WHISPER","First hello","Natural-Home")
+local natural=J.session.threads["natural-home"]
+J.DismissFocus(); check(natural.unread==1 and natural.status=="New","hiding alert does not mark chat read or dismissed")
+J.ToggleInbox(natural.key); check(natural.unread==0,"opening chat from notification marks visible latest messages read")
+receive("CHAT_MSG_WHISPER","Visible live message","Natural-Home")
+check(natural.unread==0 and not J.session.current,"selected latest conversation reads live incoming without redundant popup")
+J.inbox.reply.editor:ClearFocus(); J.inbox.search:SetFocus()
+receive("CHAT_MSG_WHISPER","Other conversation","Other-Home")
+check(J.inbox.search:HasFocus() and not J.inbox.reply.editor:HasFocus(),"incoming message never steals search focus")
+J.SelectChat("other-home",true)
+check(J.inbox.reply.editor:HasFocus() and not J.inbox.search:HasFocus(),"explicit chat selection focuses composer consistently")
+receive("CHAT_MSG_WHISPER_INFORM","Replied","Other-Home"); J.inbox:Hide(); receive("CHAT_MSG_WHISPER","Needs another reply","Other-Home")
+check(J.session.threads["other-home"].status=="New" and J.session.threads["other-home"].unread==1,"new message resets replied workflow while hidden")
+J.ToggleInbox("other-home"); UIParent:Hide(); receive("CHAT_MSG_WHISPER","While UI hidden","Other-Home")
+check(J.session.threads["other-home"].unread==1,"hidden UI ancestor never marks incoming messages read")
+UIParent:Show(); J.inbox.scripts.OnUpdate(J.inbox,.6)
+check(J.session.threads["other-home"].unread==0,"reshown UI renders dirty transcript before marking latest read")
+J.inbox:Hide()
+for i=1,36 do receive("CHAT_MSG_WHISPER",i==1 and "Need health potion" or i==22 and "Another health potion" or "History line "..i,"Natural-Home") end
+J.ToggleInbox(natural.key); J.messagePages[natural.key]=1; J.manualMessagePage=true; J.RefreshInbox()
+J.inbox.detail.scrollbar:SetValue(50); local readingScroll=J.inbox.detail.scroller:GetVerticalScroll()
+J.SelectChat("other-home",true); receive("CHAT_MSG_WHISPER","New below while away","Natural-Home"); J.SelectChat(natural.key,true)
+check(J.messagePages[natural.key]==1 and J.inbox.detail.scroller:GetVerticalScroll()==readingScroll,"switching conversations restores older page and scroll")
+check(natural.unread>0 and J.inbox.jumpLatest:IsShown(),"older reading position keeps unread state and visible catch-up control")
+J.inbox.reply.editor:ClearFocus(); J.inbox.search:SetFocus(); receive("CHAT_MSG_WHISPER","More below","Natural-Home")
+check(J.messagePages[natural.key]==1 and J.inbox.search:HasFocus() and not J.inbox.reply.editor:HasFocus(),"incoming preserves old reading page and keyboard focus")
+J.JumpToLatest()
+check(J.messagePages[natural.key]==math.ceil(#natural.messages/10) and natural.unread==0 and not J.inbox.jumpLatest:IsShown(),"jump latest catches up and clears unread only after display")
+J.inbox.scope.scripts.OnClick(); click(J.inbox.scopeMenu,"Messages")
+check(J.searchScope=="Messages","message search mode directly controls search scope")
+J.ArchiveChat(J.session,natural.key,true); J.inbox.search:SetText("health potion")
+J.SelectChat("other-home",false)
+check(J.inbox.people.used.person==nil,"normal search excludes archived conversations by default")
+J.inbox.searchArchived.scripts.OnClick()
+check(J.inbox.people.used.person==1 and J.inbox.people.pools.person[1].snippet:GetText():find("Match:",1,true),"message search includes archived chats on request with matching snippet")
+J.inbox.people.pools.person[1].scripts.OnClick()
+check(J.messagePages[natural.key]==1 and J.inbox.detail.pools.message[3].message:GetText()=="Need health potion","search result opens the page containing the exact historical message")
+local firstMatchPage=J.messagePages[natural.key]; click(J.inbox.detail,"Next matching message")
+check(J.messagePages[natural.key]>firstMatchPage,"next search match navigates to its actual message page")
+J.JumpToLatest(); J.SelectChat("other-home",false); J.inbox.search.scripts.OnEnterPressed()
+check(J.selected==natural.key and J.messagePages[natural.key]==1 and J.inbox.reply.editor:HasFocus(),"keyboard search result overrides another chat's saved latest-page position")
+check(J.inbox.searchHint.parent==J.inbox.searchSurface,"search placeholder is drawn above its search surface")
+J.inbox.search:SetText(""); receive("CHAT_MSG_GUILD","Warlock, want an enchant?","Guildmate-Home","Guild")
+J.ToggleInbox("guildmate-home")
+check(J.inbox.detail.pools.message[1].meta:GetText():find("Guild",1,true) and J.inbox.reply.recipient:GetText():find("Reply privately",1,true),"public mention shows source and private reply intent")
+J.inbox.reply.editor:SetText("Yes please"); local sendsBeforePrivate=#sends; J.SendCurrentReply()
+check(#sends==sendsBeforePrivate+1 and sends[#sends].kind=="WHISPER" and sends[#sends].target=="Guildmate-Home","reply to public mention uses exact private whisper target")
+J.PreviewChatPanel(); J.OpenNewChat(); J.inbox.newChat.recipient.scripts.OnEscapePressed(J.inbox.newChat.recipient)
+check(not J.panelPreview and J.inbox.detail.threadKey==J.selected and not J.inbox.reply.editor:GetText():find("Your reply belongs",1,true),"canceling New chat from sample restores real transcript and draft")
+J.OpenNewChat(); local newDialog=J.inbox.newChat; local sendsBeforeNew=#sends
+newDialog.recipient:SetText("/run invalid"); newDialog.recipient.scripts.OnEnterPressed()
+check(newDialog:IsShown() and newDialog.error:GetText()~="","invalid recipient stays in dialog with useful feedback")
+newDialog.recipient:SetText("Fresh-Other"); newDialog.recipient.scripts.OnEnterPressed()
+check(J.selected=="fresh-other" and J.session.threads[J.selected].status=="Draft" and J.inbox.reply.editor:HasFocus(),"New chat opens empty unsent conversation and focuses composer")
+check(#sends==sendsBeforeNew,"starting a chat never sends automatically")
+J.inbox.reply.editor:SetText("draft preserved"); J.OpenNewChat(); newDialog.recipient:SetText("Fresh-Other"); J.StartNewChat()
+check(J.inbox.reply.editor:GetText()=="draft preserved","starting existing chat preserves its exact draft")
+local oldCountFriends,oldGetFriend=BNGetNumFriends,C_BattleNet.GetFriendAccountInfo
+local friend={accountName="Verified Friend",battleTag="Verified#1234",bnetAccountID=17}
+BNGetNumFriends=function() return 1 end; C_BattleNet.GetFriendAccountInfo=function() return friend end
+J.OpenNewChat(); friend.bnetAccountID=33; click(newDialog.contacts,"Verified Friend (Verified#1234)")
+check(J.selected=="btag:verified#1234" and J.session.threads[J.selected].bnetAccountID==33,"friend picker revalidates native ID before opening BNet chat")
+J.inbox.reply.editor:SetText("safe BN reply"); J.SendCurrentReply()
+check(sends[#sends].kind=="BN_WHISPER" and sends[#sends].target==33,"explicit BNet reply resolves current verified native ID")
+BNGetNumFriends,C_BattleNet.GetFriendAccountInfo=oldCountFriends,oldGetFriend
+J.db.baseFontSize=18; J.db.lineSpacing=10; J.ApplyAppearance()
+check(J.inbox.scope.label:GetStringHeight()+7<=J.inbox.scope:GetHeight() and J.inbox.searchArchived.label:GetStringHeight()+7<=J.inbox.searchArchived:GetHeight(),"search toolbar labels fit maximum supported text settings")
+J.inbox:Hide(); J.db.servicesEnabled=true
+receive("CHAT_MSG_CHANNEL","WTB Arcanite transmute","RequestBuyer-Home","Trade")
+for i=1,21 do receive("CHAT_MSG_WHISPER","Unrelated follow-up "..i,"RequestBuyer-Home") end
+J.ToggleInbox("requestbuyer-home"); J.SelectChat("other-home",false); J.inbox.search:SetText("Arcanite"); J.inbox.search.scripts.OnEnterPressed()
+local requestHeader
+for _,item in ipairs(J.inbox.detail.pools.text) do if item:IsShown() and item:GetText():find("Original request",1,true) then requestHeader=item:GetText(); break end end
+check(J.selected=="requestbuyer-home" and J.messagePages[J.selected]==1 and J.inbox.detail.scroller:GetVerticalScroll()<=8,"request-only search jumps to its public request despite saved latest position")
+check(requestHeader and requestHeader:find("Trade",1,true),"original service request shows captured source channel")
+J.inbox:Hide(); J.session.current=nil; J.session.queue={}; J.preview=nil; J.db.popupStyle="Minimal"
+receive("CHAT_MSG_GUILD","Warlock, fresh guild mention","PopupGuild-Home","Guild")
+check(J.focus.age:GetText():find("Guild",1,true) and not J.focus.footer:IsShown(),"Minimal popup source stays visible without footer")
+J.db.popupStyle="Spotlight"; J.db.width=300; J.db.smallFontSize=16; J.db.lineSpacing=10; J.ApplyAppearance(); J.RefreshFocus()
+check(-J.focus.avatar.point[3]>=-J.focus.age.point[3]+J.focus.age:GetStringHeight(),"Spotlight source metadata reflows above avatar at large font")
 print("PASS: "..n.." mocked UI/runtime checks (not in-game observation)")

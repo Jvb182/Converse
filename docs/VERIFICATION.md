@@ -1,4 +1,4 @@
-# Converse 0.8.0 verification
+# Converse 0.9.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,19 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **1,570 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 385 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 777 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 94 persistent-history checks. Manifest dependencies, implicit-loader keybinding XML, native RGBA shape masks, and packaged texture dependencies also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **1,662 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 442 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 777 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, 94 persistent-history checks, and 35 natural-conversation checks. Manifest dependencies, implicit-loader keybinding XML, native RGBA shape masks, and packaged texture dependencies also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.9.0 natural conversation behavior and independent reviews
+
+The six usability findings are addressed together. Popup dismissal no longer changes unread or reply workflow. Effective visibility, latest-page state, rendered message count, and scroll position govern read marking. A true Unread filter and content-based Draft filter coexist with Needs reply/Replied workflow. New incoming activity resets Replied to Needs reply. Hidden UI and the New chat dialog cannot silently mark unseen messages read, and sending does not pretend older content was read.
+
+New chat accepts exact character recipients and verified native Battle.net friends. Friend selections are checked again by BattleTag before creation; explicit sends retain the existing fresh-route checks. Conflicting canonical character identities cannot silently select another saved recipient. Creation/restoration preserves drafts and never invokes a send API.
+
+Search covers people, message bodies, and original/latest requests, with explicit archived scope. Selecting a match or pressing Enter opens the actual message page or request anchor; next-match navigation handles additional results. Explicit search jumps take precedence over saved reading positions. Ordinary switching restores per-chat page/scroll state, and a fixed Jump to latest control signals unread activity below. Position snapshots persist with incremental writes rather than recopying the whole archive on every scroll.
+
+Messages and requests retain public source context in the archive. Every notification layout, including Minimal, exposes the source in visible metadata; Spotlight adapts to wrapped metadata. Bubbles label source and the composer says Reply privately to. Old records without source context do not invent it. Explicit chat/result selection focuses the editor; passive incoming updates preserve the user's focus and draft target.
+
+A fresh code-review agent found and verified fixes for modal stale/sample content, hidden-ancestor visibility, maximum-font controls, draft filtering, recipient collisions, request-only result anchoring, and Minimal source visibility. The same original usability reviewer then independently reassessed all six findings and found one cross-chat search precedence regression; it was fixed and the exact repro independently verified. Both reviews reported no remaining concrete blocker within these changes. Reviews and tests were read-only/mocked; a live WoW visual/input smoke test remains necessary.
 
 ## 0.8.0 archive and delete individual chats
 

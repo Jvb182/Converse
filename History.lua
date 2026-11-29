@@ -1,7 +1,7 @@
 local _, C = ...
 local VERSION=1
 local recoveryText="A previous send was unconfirmed; check the conversation before sending this draft again."
-local validStatus={New=true,Replied=true,Dismissed=true,["Possible Leads"]=true}
+local validStatus={New=true,Replied=true,Draft=true,Dismissed=true,["Possible Leads"]=true}
 local validKind={conversation=true,mention=true,warning=true,strong=true,possible=true,outgoing=true}
 local function number(value,fallback)
     local n=tonumber(value)
@@ -27,12 +27,12 @@ local function accountID(value)
 end
 local function messageRecord(source)
     if type(source)~="table" or type(source.text)~="string" then return nil end
-    return {text=source.text,time=nonnegative(source.time),outgoing=source.outgoing==true,kind=validKind[source.kind] and source.kind or "conversation"}
+    return {text=source.text,time=nonnegative(source.time),outgoing=source.outgoing==true,kind=validKind[source.kind] and source.kind or "conversation",sourceGroup=stringValue(source.sourceGroup),sourceChannel=stringValue(source.sourceChannel)}
 end
 local function requestRecord(source,key)
     if type(source)~="table" or type(source.text)~="string" or not validKey(key) then return nil end
     return {text=source.text,latest=stringValue(source.latest,source.text),first=nonnegative(source.first),time=nonnegative(source.time),count=math.max(1,math.floor(nonnegative(source.count,1))),service=stringValue(source.service,key),reason=stringValue(source.reason,""),alerted=source.alerted==true,
-        cycleStartedAt=number(source.cycleStartedAt),lastAlertAt=number(source.lastAlertAt),classification=validKind[source.classification] and source.classification or "possible"}
+        cycleStartedAt=number(source.cycleStartedAt),lastAlertAt=number(source.lastAlertAt),classification=validKind[source.classification] and source.classification or "possible",sourceGroup=stringValue(source.sourceGroup),sourceChannel=stringValue(source.sourceChannel)}
 end
 local function threadRecord(source,key)
     if type(source)~="table" or not validKey(key) or type(source.sender)~="string" or source.sender=="" then return nil end
@@ -53,6 +53,7 @@ local function threadRecord(source,key)
         battleTag=transport=="bnet" and tag or nil,
         status=validStatus[source.status] and source.status or "New",unread=math.floor(nonnegative(source.unread)),
         archived=source.archived==true or nil,
+        viewStart=number(source.viewStart),viewScroll=number(source.viewScroll),viewFollowing=source.viewFollowing==true or nil,viewCount=number(source.viewCount),readCount=number(source.readCount),
         updated=nonnegative(source.updated),last=stringValue(source.last,""),kind=validKind[source.kind] and source.kind or "conversation",
         draft=stringValue(source.draft,""),messages={},requests={}}
     saved.serviceID=type(source.service)=="table" and stringValue(source.service.id) or stringValue(source.serviceID)
@@ -146,6 +147,13 @@ function C.SaveHistoryDraft(session,thread)
     saved.draft=type(thread.draft)=="string" and thread.draft or ""
     saved.unconfirmed=thread.pendingReply and true or thread.historyUnconfirmed and thread.replyError==recoveryText or nil
     if thread.pendingReply and saved.draft=="" then saved.draft=thread.pendingReply.draft or thread.pendingReply.text or "" end
+    return true
+end
+function C.SaveHistoryView(session,t)
+    if session.historyReadOnly or session.threads[t.key]~=t then return false end
+    local saved=session.historyStore and session.historyStore.threads[t.key]
+    if not saved then return C.SaveHistoryThread(session,t) end
+    for _,key in ipairs({"viewStart","viewScroll","viewFollowing","viewCount","readCount","unread"}) do saved[key]=t[key] end
     return true
 end
 function C.ClearHistory(session)

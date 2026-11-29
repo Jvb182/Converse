@@ -83,7 +83,8 @@ C.Process(s,event("Returning-Other","WTB Arcanite transmute",start))
 local buyer=s.threads["returning-other"]
 check("first buyer alerts", s.current and buyer.unread==1)
 C.Process(s,event("Returning-Other","Happy to help",start+1,"CHAT_MSG_WHISPER_INFORM"))
-check("reply clears buyer unread", buyer.status=="Replied" and buyer.unread==0)
+check("sending does not change unread", buyer.status=="Replied" and buyer.unread==1)
+C.MarkChatRead(s,buyer.key)
 local function reload(old)
     local D={}
     for _,file in ipairs({"Core.lua","Professions.lua","History.lua"}) do assert(loadfile(file))("Converse",D) end
@@ -99,6 +100,7 @@ check("repeat does not extend quiet window", buyer.requests.arcanite.lastAlertAt
 local renewed=D.Process(s,event("Returning-Other","WTB Arcanite transmute again",start+180))
 check("quiet window boundary alerts anew", not renewed.repeated and s.current and buyer.status=="New" and buyer.unread==1)
 D.Process(s,event("Returning-Other","Done again",start+181,"CHAT_MSG_WHISPER_INFORM"))
+D.MarkChatRead(s,buyer.key)
 D,s=reload(s); buyer=s.threads["returning-other"]
 D.Process(s,event("Returning-Other","WTB Arcanite transmute next week",start+7*86400))
 check("returning buyer after week and reload alerts", s.current and buyer.status=="New" and buyer.unread==1)

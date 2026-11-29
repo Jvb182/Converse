@@ -27,7 +27,7 @@ Useful customization includes individual message-type switches; monitored public
 
 - `/converse`, minimap launcher with explanatory tooltip, and optional game keybinding open the inbox. Settings and setup are easy to reach from it.
 - Whispers work with no services configured. Incoming and outgoing lines from the same exact player identity appear in one conversation, preserving the original lead. Cross-realm recipients remain intact.
-- Opening/cancelling a draft keeps a New lead New. Only an observed outgoing whisper changes it to Replied. Dismissed and Possible are distinct states.
+- Opening/cancelling a draft does not claim a reply. Only an observed outgoing whisper changes its reply workflow to Replied; new incoming activity restores Needs reply. Unread/read, popup dismissal, and archive are separate states. A visible conversation at the latest message becomes read; hiding an alert does not clear unread. Draft filtering uses actual unsent text in any conversation.
 - One sender repeating the same service request updates one lead; different senders remain separate. Separate legitimate whisper lines are not deduplicated merely because they have similar text.
 - Register chat events on one owned event frame, once. Multiple normal chat windows must not multiply delivery. Deduplicate actual event identity when a reliable line ID exists.
 - Priority: raid warning, incoming whisper / exact character mention, then strong service lead. Queue preemption must not discard conversation history. Attention queues may be bounded independently of the complete saved archive.

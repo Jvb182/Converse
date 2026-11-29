@@ -139,7 +139,8 @@ function C.HandleEvent(event,...)
     local result=C.Process(C.session,{event=event,text=message,sender=display,senderKey=key,transport=bnet and "bnet" or "character",bnetAccountID=accountID,battleTag=battleTag,routeConfirmed=bnet and accountID and accountID>0 or nil,channel=channelName or channel or "",group=groups[event],lineID=lineID,time=C.Now(),combat=C.session.combat})
     C.lastClassification=result.classification
     if result.classification=="ignored" or result.classification=="duplicate" then return end
-    C.RefreshFocus(); C.RefreshInbox()
+    C.uiDirty=true
+    C.RefreshInbox(); C.RefreshFocus()
     if C.db.sound and C.session.current and C.session.current~=before and not C.preview and PlaySound then pcall(PlaySound,3081,"Master") end
 end
 local events=CreateFrame("Frame"); C.eventFrame=events

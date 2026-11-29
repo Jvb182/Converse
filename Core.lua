@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.8.0"
+C.VERSION = "0.9.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -113,10 +113,16 @@ function C.Advance(session)
     session.current=table.remove(session.queue,1); return session.current
 end
 function C.Dismiss(session,key)
-    if session.threads[key] then session.threads[key].status="Dismissed"; session.threads[key].unread=0 end
     session.deferred[key]=nil
     removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
     if session.historyStore and session.threads[key] and C.SaveHistoryThread then C.SaveHistoryThread(session,session.threads[key]) end
+end
+function C.MarkChatRead(session,key)
+    local t=session.threads[key]; if not t then return false end
+    local changed=(t.unread or 0)>0
+    t.unread=0; t.readCount=#t.messages
+    C.Dismiss(session,key)
+    return changed
 end
 function C.ArchiveChat(session,key,archived)
     local thread=session.threads[key]
@@ -220,15 +226,15 @@ function C.Process(session,e)
             alerted=notifying or sameCycle and old.alerted==true or false,
             cycleStartedAt=sameCycle and (old.cycleStartedAt or anchor) or now,
             lastAlertAt=notifying and now or sameCycle and old.alerted and (old.lastAlertAt or anchor) or nil,
-            classification=r.classification}
+            classification=r.classification,sourceGroup=e.group,sourceChannel=e.channel}
         t.service=r.service
         if r.classification=="strong" and not sameCycle then t.status="New"
         elseif t.status~="Replied" and t.status~="Dismissed" then t.status=r.classification=="possible" and "Possible Leads" or "New" end
         if not old or old.classification~=r.classification or r.classification=="strong" and not sameCycle then t.unread=t.unread+1 end
     else
-        if r.classification=="outgoing" then t.status="Replied"; t.unread=0; removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
-        else t.unread=t.unread+1; if t.status=="Dismissed" or t.status=="Possible Leads" then t.status="New" end end
-        t.messages[#t.messages+1]={text=e.text,time=now,outgoing=r.classification=="outgoing",kind=r.classification}
+        if r.classification=="outgoing" then t.status="Replied"; removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
+        else t.unread=t.unread+1; t.status="New" end
+        t.messages[#t.messages+1]={text=e.text,time=now,outgoing=r.classification=="outgoing",kind=r.classification,sourceGroup=e.event=="CHAT_MSG_RAID_WARNING" and "raid warning" or e.group,sourceChannel=e.channel}
         if r.classification=="outgoing" and C.AcknowledgeReply then C.AcknowledgeReply(t,e.text) end
         if not session.historyStore then while #t.messages>session.db.messageLimit do table.remove(t.messages,1) end end
     end
@@ -251,7 +257,7 @@ function C.Process(session,e)
         if r.classification=="strong" and session.combat and session.db.quietCombat then session.deferred[key]=true
         else
             session.serial=session.serial+1
-            C.Enqueue(session,{key=key,sender=e.sender,text=e.text,kind=r.classification,priority=r.priority or 1,serial=session.serial,time=now,reason=r.reason,service=r.service,transport=t.transport,bnetAccountID=t.bnetAccountID})
+            C.Enqueue(session,{key=key,sender=e.sender,text=e.text,kind=r.classification,priority=r.priority or 1,serial=session.serial,time=now,reason=r.reason,service=r.service,transport=t.transport,bnetAccountID=t.bnetAccountID,sourceGroup=e.event=="CHAT_MSG_RAID_WARNING" and "raid warning" or e.group,sourceChannel=e.channel})
         end
     end
     if session.historyStore and C.SaveHistoryThread then C.SaveHistoryThread(session,t) end

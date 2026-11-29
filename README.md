@@ -16,7 +16,15 @@ Settings replaces the inbox while you configure Converse. Use the **Inbox** butt
 
 ## Conversations and attention
 
-The inbox groups session messages by player, including realm when supplied. Both character and Battle.net whispers are captured. Battle.net conversations retain full display names and use account IDs separately from character identities. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
+The inbox groups saved messages by player, including realm when supplied. Both character and Battle.net whispers are captured. Battle.net conversations retain full display names and verified BattleTags separately from their current native account IDs. Incoming/outgoing whispers and original public requests stay together. **Unread** is independent of **Needs reply**, Replied, and Draft state: hiding an alert never marks messages read or closes the chat. A new incoming message makes a replied conversation need a reply again.
+
+**New chat** starts a conversation before anyone whispers you. Enter an exact character name or name-realm, or select a verified current Battle.net friend. Opening a chat never sends anything. Existing drafts are preserved; conflicting name spellings and uncertain account identities are rejected rather than routed to a different person.
+
+Search beside the conversation list finds **All text**, **People**, or **Messages**, including original requests. Turn **Archived: on** to include archived conversations. Select a result or press Enter in search to open it and focus the composer. Message matches open at the matching history page; **Next matching message** moves through additional matches.
+
+Each chat remembers its page and scroll position, including across reloads. Incoming messages do not pull you away from older history. **Jump to latest** shows unread activity below and catches you up when ready. Only a visible conversation at its latest messages becomes read; hiding the game UI or opening New chat does not silently clear unseen messages. Explicit chat selection focuses your composer; incoming messages never steal keyboard focus.
+
+Public mentions and warnings retain their Guild, Trade, Party, Raid, or other source context in saved history and notification labels. The composer explicitly says **Reply privately to** so a whisper is never confused with a public-channel reply. Older messages without saved source information are labeled honestly.
 
 One Focus card shows the important message, its sender and category, and actions to whisper, open the conversation, or dismiss. Hover pauses expiry. Raid warnings take priority; interrupted work remains queued. Profession requests received during combat enter the inbox quietly, followed by one summary after combat.
 

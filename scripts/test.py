@@ -7,7 +7,7 @@ from lupa.lua51 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-for suite in ("tests/run.lua", "tests/ui.lua", "tests/product.lua", "tests/professions.lua", "tests/appearance.lua", "tests/whispers.lua", "tests/composer.lua", "tests/history.lua"):
+for suite in ("tests/run.lua", "tests/ui.lua", "tests/product.lua", "tests/professions.lua", "tests/appearance.lua", "tests/whispers.lua", "tests/composer.lua", "tests/history.lua", "tests/conversations.lua"):
     print(f"Running {suite} (Lua 5.1)", flush=True)
     LuaRuntime(unpack_returned_tuples=True).execute(f'dofile("{suite}")')
 
