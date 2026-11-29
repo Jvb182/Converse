@@ -1,0 +1,7 @@
+releases/
+backups/
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.zip

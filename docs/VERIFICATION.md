@@ -1,0 +1,38 @@
+# Converse 0.1.0 verification
+
+## Client evidence
+
+The installed Forever client at `C:\Program Files (x86)\World of Warcraft\_forever_` has `Wow.exe` product/file version **1.60.1.71139**, and HUDHush and Taskboard manifests declaring Interface 16001. Converse targets that same manifest version and Lua 5.1.
+
+Installed FlareUI `Dialog.lua` uses `ChatFrameUtil.OpenChat`; the adapter also checks legacy whisper-composer entry points rather than assuming a retail-only API. Installed HUDHush provides the minimap/UI ownership pattern. These observations establish local compatibility references, not proof that Converse has run in game.
+
+## Reproducible offline checks
+
+From the repository root:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python scripts/test.py
+python scripts/package.py
+```
+
+The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
+
+Release result: **138 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 71 mocked UI/runtime checks, and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## In-game smoke test (requires a player session)
+
+1. Enable Converse and type `/converse`. Complete setup, reopen it from help, and verify Skip prevents it reopening after reload.
+2. Keep services off. Receive a whisper, open its conversation, reply, and verify both directions appear in the same thread. Check a realm-qualified recipient if available. Cancel one draft before actually sending: only sending should change New to Replied.
+3. Move/scale the sample Focus card. Try text size, width, background, duration, theme, lock, and reset position; verify all controls fit and the card remains on-screen. Hover the card and its buttons to check paused fading.
+4. Enable Arcanite transmute, set Available, and test `WTB Arcanite transumution, my mats + tip`. Confirm the explanation and no live inbox entry. Test seller, bars, and price examples. Set cooldown/off duty and confirm the tester explains quiet handling.
+5. Observe a real public buyer message. Repeat it from one sender, then use another sender; confirm one updated request versus separate conversations. Whisper the buyer and verify the original request remains accessible.
+6. During combat, receive a service request, then leave combat. Confirm quiet inbox delivery and one summary. Trigger a raid warning while another card is active; confirm interrupted work remains available.
+7. Open multiple normal chat windows. Confirm a single event yields one Converse entry/card. Confirm an exact character-name mention alerts and a longer name containing it does not.
+8. Check channel/type filters, sound, minimap visibility, and the optional game keybinding. Confirm ordinary chat still works normally.
+9. Repeat with HUD Hush and FlareUI enabled. Normal chat may fade; Converse must remain usable and must not change their settings.
+10. Reload. Preferences and configured services should remain, while conversation messages and unread activity should disappear.
+
+## Current observation boundary
+
+No live in-game Converse result is claimed. Client compatibility references come from installed files; behavioral verification uses the actual shipped Lua with mocked WoW APIs. The checklist above remains for the owner's local testing session.

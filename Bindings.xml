@@ -1,0 +1,4 @@
+<Bindings>
+    <Binding name="CONVERSE_INBOX" category="BINDING_HEADER_CONVERSE">if Converse and Converse.ToggleInbox then Converse.ToggleInbox() end</Binding>
+    <Binding name="CONVERSE_DISMISS" category="BINDING_HEADER_CONVERSE">if Converse and Converse.DismissFocus then Converse.DismissFocus() end</Binding>
+</Bindings>

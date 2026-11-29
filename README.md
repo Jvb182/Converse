@@ -1,0 +1,71 @@
+# Converse
+
+A clean, customizable conversation inbox and focused chat alerts for **World of Warcraft: Forever**. Follow the person you are talking to without reading every line in Trade or keeping your eyes on a corner of the screen.
+
+Converse works on its own. It owns its windows and leaves Blizzard, FlareUI, and HUD Hush chat visibility settings alone. Ordinary chat stays in the normal chat frames.
+
+## Start here
+
+1. Install the release ZIP so `Interface/AddOns/Converse/Converse.toc` exists. Enable Converse at character selection.
+2. Type `/converse` to open the guided setup. Choose interruptions, position a sample card, optionally configure a service, then try a safe test message.
+3. Open the conversation inbox from `/converse` or the minimap launcher. Right-click the launcher for settings. An optional inbox binding is available in the game's keybinding settings.
+
+Whispers and character-name mentions work without offering a service. Setup can be skipped and replayed from settings. No keybinding is taken automatically.
+
+## Conversations and attention
+
+The inbox groups session messages by player, including realm when supplied. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
+
+One Focus card shows the important message, its sender and category, and actions to whisper, open the conversation, or dismiss. Hover pauses expiry. Raid warnings take priority; interrupted work remains queued. Profession requests received during combat enter the inbox quietly, followed by one summary after combat.
+
+Reply opens the game's normal whisper composer with the correct recipient and an editable draft. **You send the message.** Opening or cancelling a draft does not mark a request Replied; an actual outgoing whisper does. Converse never automatically advertises or sends chat.
+
+## Optional services
+
+Enable Transmute: Arcanite in Services, choose Available, On cooldown, or Off duty, and edit its aliases and reply text. Add other services through settings without editing Lua.
+
+The matcher recognizes buyer intent, shorthand such as `xmute`, and the typo `transumution`. It distinguishes selling, buying finished bars, price checks, and uncertain messages. For example:
+
+| Message | Result when available |
+| --- | --- |
+| `WTB Arcanite transumution, my mats + tip` | Strong buyer lead |
+| `LF alch for arcanite xmute` | Strong buyer lead |
+| `WTS Arcanite xmute, my CD is up` | No buyer alert |
+| `WTB Arcanite Bars x10` | No transmute-service alert |
+| `How much is an Arcanite transmute?` | Possible lead, no interruption |
+
+Availability is manual in this release. The message tester uses the actual classifier and explains its result without sending chat or creating live conversations.
+
+## Make it yours
+
+Settings organize conversation behavior, attention rules, optional services, appearance, and testing/help. Configure message types and monitored channels; combat behavior and optional sound; card position, duration, width, scale, text and background; inbox retention; minimap visibility; and service aliases and drafts. Preview changes safely before using live chat. Preferences save automatically.
+
+**Privacy:** conversation and public-message history, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
+
+## Development
+
+Requires Python 3.11+ and the pinned development dependency:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python scripts/test.py
+python scripts/package.py
+```
+
+The tests execute the shipped Lua with **Lua 5.1** through `lupa.lua51`. They exercise the real matcher/session engine and a mocked WoW UI/runtime. CI runs the same checks. Package generation verifies all TOC dependencies, one top-level `Converse` folder, and every shipped byte. ZIPs are written to `releases/` and excluded from Git.
+
+For the installed local client:
+
+```powershell
+.\install.ps1
+```
+
+The installer runs tests, builds the ZIP, backs up an existing Converse installation under `backups/`, copies the verified package files, and checks their hashes. Quit/reload the client as appropriate after installing. It does not edit account SavedVariables or other add-ons.
+
+## Compatibility and verification
+
+The installed Forever HUDHush and Taskboard manifests both declare interface **16001**. Their UI/minimap patterns and installed chat code inform compatibility; they are not dependencies. Converse uses capability checks for whisper-composer API variants.
+
+Offline tests and UI mocks cannot prove live server delivery, protected API behavior, sound, or visual fit. No in-game result is claimed until observed. See [verification](docs/VERIFICATION.md) for the release's exact checks and outstanding in-game smoke test, [design](docs/DESIGN.md) for the UI decisions, and [product scope](docs/PRODUCT.md) for acceptance criteria.
+
+This is an initial local testing release. Automatic profession/cooldown detection, a full public-channel replacement, persistent chat archives, and CurseForge publication are outside this release.

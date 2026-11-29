@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Converse
+## Notes: Clean conversations, focused alerts, and optional service matching.
+## Author: Warlock
+## Version: 0.1.0
+## SavedVariables: ConverseDB
+Core.lua
+UI.lua
+Runtime.lua
