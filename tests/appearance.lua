@@ -96,7 +96,7 @@ eq(outgoing.background[2],C.Palette().outgoingBubble[2],"outgoing frame uses its
 check(incoming.background[2]~=outgoing.background[2],"incoming and outgoing bubbles distinguish direction")
 eq(rail.background[1],C.Palette().panelRail[1],"conversation rail has separate surface")
 eq(composer.background[1],C.Palette().composer[1],"composer has separate surface")
-eq(shadow.background[4],C.Palette().shadow[4],"shadow frame uses theme depth opacity")
+eq(shadow.background[4],C.Palette().shadow[4]*C.db.panelOpacity,"shadow follows panel background opacity")
 eq(shadow.backdrop.edgeFile,nil,"shadow has no visible frame border")
 eq(C.SurfaceColor("messageIn")[1],C.Palette().incomingBubble[1],"surface helper resolves frame aliases")
 C.db.popupStyle="Minimal"; C.StyleFrame(card,"card"); eq(card.background[1],C.Palette().panel[1],"Minimal popup uses quieter panel surface")

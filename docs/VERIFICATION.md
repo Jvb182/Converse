@@ -1,4 +1,4 @@
-# Converse 0.6.0 verification
+# Converse 0.7.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,17 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **1,478 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 319 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 771 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **1,541 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 376 mocked UI/runtime checks (including registration checks across simulated reloads), 28 independent product regressions, 94 profession-template/matching checks, 777 appearance checks, 26 whisper-transport checks, 111 direct-composer checks, and 74 persistent-history checks. Manifest dependencies, implicit-loader keybinding XML, native RGBA shape masks, and packaged texture dependencies also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.7.0 independent review and presentation controls
+
+A fresh read-only agent found two reproducible resizing bugs despite the existing suite passing: shrinking the transcript lost bottom-following, and long route errors overflowed a narrow composer. Both are corrected with targeted regression checks. Latest-message views now follow the new bottom, explicit older pages remain in place, and composer height grows around measured status text. The reviewer independently verified the fixes and found no further concrete focus or preview-isolation issue.
+
+Separate whole-chat/whole-notification alpha and message/composer background opacity controls now join the existing background sliders. Background sliders reach fully transparent; whole-window alpha stops at 20%. Notification alpha is honored by rendering, hover, and timed fading. Shadow strength follows background opacity. Embedded chat and notification samples reflect these controls, while the floating popup allows judging transparency against the world.
+
+Notifications have Square, Soft corners, Rounded, and Capsule shapes. Chat supports Square, Soft corners, Rounded, and Pill bubbles. Original RGBA masks provide non-overlapping nine-slice fills and a separate antialiased border ring atlas; transparent backgrounds have no opaque rectangular underlay. The masks rebuild with `python scripts/build-shapes.py` and ship as explicit package dependencies. Curved styles inset content and reflow action rows; shape switching hides old textures.
+
+Floating notifications have a proportional corner resize grip, scale clamping, and Small/Medium/Large presets. Samples do not expire while Appearance is open or while resizing. Tests exercise shape/style combinations, pill text padding, opacity paths, resize clamping, live preset updates, preview isolation, and native-mask/package structure. Native shape rendering and mouse hit testing still require an in-game check after reload.
 
 ## 0.6.0 themes, color picking, and window interaction
 

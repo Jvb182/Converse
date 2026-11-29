@@ -12,7 +12,7 @@ function methods:IsEventRegistered(e) return self.events[e] or false end
 function methods:CreateFontString() return obj("FontString",self) end
 function methods:CreateTexture() return obj("Texture",self) end
 function methods:GetThumbTexture() return obj("Texture",self) end
-function methods:SetVertexColor() end
+function methods:SetVertexColor(...) self.vertex={...} end
 function methods:SetPoint(...) self.point={...} end
 function methods:ClearAllPoints() self.point=nil end
 function methods:SetSize(w,h)
@@ -60,11 +60,12 @@ end
 function methods:SetFrameStrata(v) self.strata=v end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:SetBackdropColor(...) self.background={...} end
-for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetValueStep","SetOrientation","SetThumbTexture","SetResizable","SetResizeBounds","StartSizing"}) do methods[name]=function() end end
+for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetValueStep","SetOrientation","SetThumbTexture","SetResizable","SetResizeBounds","StartSizing","SetTexCoord"}) do methods[name]=function() end end
 function CreateFrame(kind,name,parent) return obj(kind,parent,name) end
 function methods:StartMoving() self.moving=true end
 function methods:StartSizing(direction) self.sizing=direction end
 function methods:StopMovingOrSizing() self.moving=nil; self.sizing=nil end
+function methods:SetTexCoord(...) self.coords={...} end
 function methods:SetResizeBounds(...) self.resizeBounds={...} end
 UIParent=obj("Frame"); Minimap=obj("Frame"); GameTooltip=obj("Frame"); DEFAULT_CHAT_FRAME={AddMessage=function() end}
 STANDARD_TEXT_FONT="Fonts\\FRIZQT__.TTF"; UISpecialFrames={}; SlashCmdList={}
@@ -73,7 +74,8 @@ function time() return now end
 function UnitName() return "Warlock" end
 function GetNormalizedRealmName() return "Home" end
 function InCombatLockdown() return false end
-function GetCursorPosition() return 960,540 end
+local cursorX,cursorY=960,540
+function GetCursorPosition() return cursorX,cursorY end
 local drafts,sounds=0,0
 local sends={}
 ChatFrameUtil={OpenChat=function() drafts=drafts+1; error("Converse must keep its composer inside its own UI") end}
@@ -85,7 +87,7 @@ function IsShiftKeyDown() return false end
 function IsControlKeyDown() return false end
 function PlaySound() sounds=sounds+1 end
 local function loadAddon(namespace)
-    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","Composer.lua","History.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
+    for _,file in ipairs({"Core.lua","Professions.lua","Shapes.lua","Theme.lua","Appearance.lua","Composer.lua","History.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
 end
 local C={}; loadAddon(C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
@@ -363,6 +365,55 @@ C.db.fontSize=21; C.ApplyAppearance()
 check(C.inbox.detail.pools.message[1].message.fontSize==21,"full-size sample follows appearance edits too")
 C.OpenSettings("Attention")
 check(not studio:IsShown() and C.settings.guide:IsShown(),"other settings show contextual guidance instead of studio samples")
+C.OpenSettings("Appearance")
+C.db.chatShape="Rounded"; C.db.panelStyle="Messenger"; C.db.notificationAlpha=.45; C.db.chatAlpha=.55; C.db.messageOpacity=.35; C.db.composerOpacity=.25
+C.ApplyAppearance(); C.Preview()
+check(C.inbox.alpha==.55 and studio.chatRoot.alpha==.55,"whole chat transparency matches full and embedded previews")
+C.focus.scripts.OnUpdate(C.focus,.1)
+check(C.focus.alpha==.45 and studio.card.alpha==.45,"notification transparency survives live timer updates")
+C.settings:Hide(); C.db.pauseHover=false; C.focusElapsed=C.db.duration-.5; C.focus.scripts.OnUpdate(C.focus,0)
+check(math.abs(C.focus.alpha-.225)<.00001,"notification fade multiplies configured opacity")
+C.OpenSettings("Appearance"); C.focus.scripts.OnUpdate(C.focus,0)
+check(C.focus.alpha==.45,"editing preview restores configured opacity without becoming opaque")
+local beforeOpacity=C.db.opacity; C.db.opacity=0; C.ApplyAppearance(); C.Preview()
+check(C.focus.shadow.background[4]==0,"transparent notification background also removes its shadow")
+C.db.opacity=beforeOpacity; C.ApplyAppearance()
+check(studio.messages.pools.message[1].shapeParts.fill[1].vertex[4]==.35,"rounded message fill obeys background opacity")
+check(studio.reply.shapeParts.fill[1].vertex[4]==.25,"rounded composer fill obeys background opacity")
+for _,shape in ipairs({"Square","Soft corners","Rounded","Pill bubbles"}) do
+    C.db.chatShape=shape; C.ApplyAppearance()
+    check(C.Preferences(C.Copy(C.db)).chatShape==shape,"chat shape survives preference reload: "..shape)
+    check((C.inbox.shapeRadius>0)==(shape~="Square"),"chat panel uses selected native shape: "..shape)
+end
+check(studio.messages.pools.message[1].shapeName=="Capsule" and studio.messages.pools.message[1].meta.point[2]==32,"pill bubbles inset text from curved ends")
+C.db.chatShape="Rounded"; C.ApplyAppearance()
+C.db.messageOpacity=0; C.ApplyAppearance()
+check(studio.messages.pools.message[1].shapeParts.fill[1].vertex[4]==0,"message background supports fully transparent fill")
+for _,shape in ipairs({"Square","Soft corners","Rounded","Capsule"}) do
+    C.db.popupShape=shape
+    for _,layout in ipairs(C.PopupStyles) do
+        C.db.popupStyle=layout; C.Preview()
+        check((C.focus.shapeRadius>0)==(shape~="Square"),"native shape is rendered: "..shape.." / "..layout)
+        check(C.focus.dismiss:GetHeight()>=C.focus.dismiss.label:GetStringHeight()+14,"shape changes preserve action text height: "..shape.." / "..layout)
+        if shape=="Capsule" then check(C.focus.original.point[2]>=32 and C.focus.dismiss.point[2]==32,"capsule content stays inset from curved ends") end
+    end
+end
+C.db.popupShape="Square"; C.Preview()
+check(not C.focus.shapeParts.fill[1]:IsShown(),"switching back to square hides rounded textures")
+C.db.popupShape="Rounded"; C.Preview()
+local scaleBefore=C.db.scale; C.db.locked=false
+C.focus.resizeGrip.scripts.OnMouseDown(C.focus.resizeGrip,"LeftButton"); cursorX=cursorX+60
+C.focus.scripts.OnUpdate(C.focus,20)
+check(C.db.scale>scaleBefore and C.preview and C.focus:IsShown(),"corner resize changes notification size without sample expiry")
+cursorX=100000; C.focus.scripts.OnUpdate(C.focus,.1); check(C.db.scale==1.6,"notification resize clamps maximum scale")
+cursorX=-100000; C.focus.scripts.OnUpdate(C.focus,.1); check(C.db.scale==.65,"notification resize clamps minimum scale")
+C.focus.resizeGrip.scripts.OnMouseUp(); cursorX,cursorY=960,540
+check(not C.notificationResize,"releasing corner ends notification resize")
+click(C.settings.body,"Large notification")
+check(C.db.width==460 and C.db.scale==1.2 and studio.card:GetWidth()==460,"notification size preset updates sample immediately")
+C.Preview(); C.focus.scripts.OnUpdate(C.focus,C.db.duration+5)
+check(C.preview and C.focus:IsShown(),"floating sample stays available while editing appearance")
+check(#sends==styleSends and t.draft==styleDraft,"shape opacity and resize previews cannot send or edit live drafts")
 C.panelPreview=nil; C.db=stylePrefs; C.session.db=C.db; C.ApplyAppearance()
 C.db.panelStyle="Messenger"; C.db.popupStyle="Glass"; C.db.baseFontSize=13; C.db.smallFontSize=11; C.db.focusFontSize=14; C.ApplyAppearance()
 C.ToggleInbox(t.key); C.RefreshComposer()
@@ -388,6 +439,14 @@ check(C.inbox.reply:GetWidth()==698 and C.inbox.reply.editor:GetWidth()==658,"re
 C.inbox.resizeGrip.scripts.OnMouseUp()
 check(C.db.inboxWidth==1024 and C.db.inboxHeight==760 and not C.inbox.sizing,"resize stores dimensions on release")
 check(t.draft==draftBeforeResize and #sends==sendsBeforeResize,"moving resizing and focusing do not send or alter draft")
+C.db.smallFontSize=16; C.db.lineSpacing=10; C.ApplyAppearance(); C.inbox:SetSize(760,560)
+t.replyError="This Battle.net contact could not be matched in your current friend list. Your draft is kept; wait for their next message or try again when they are available."
+C.RefreshComposer()
+local composer=C.inbox.reply
+check(composer:GetHeight()>172,"wrapped send errors expand composer")
+check(-composer.point[3]+120+composer.status:GetStringHeight()<=C.inbox:GetHeight()-34,"wrapped send error stays above window footer")
+check(C.inbox.detail.viewHeight>0,"expanded error leaves a usable transcript viewport")
+t.replyError=nil; C.db.smallFontSize=11; C.db.lineSpacing=3; C.ApplyAppearance(); C.RefreshComposer(); C.inbox:SetSize(1024,760)
 C.inbox:Hide()
 C.db.inboxLimit=20; C.db.messageLimit=10
 for i=1,45 do C.HandleEvent("CHAT_MSG_WHISPER","Saved conversation "..i,"Archive"..i.."-Home","",nil,nil,nil,nil,nil,nil,nil,3000+i) end
@@ -396,6 +455,11 @@ local archived=C.session.threads["archive1-home"]
 check(#C.session.order>20 and #archived.messages==36,"persistent archive ignores visible page-size pruning")
 C.ToggleInbox(archived.key)
 check(C.inbox.people.used.person<=20 and C.inbox.detail.used.message<=10,"history pages bound UI rendering only")
+C.db.messageLimit=100; C.followReply=true; C.RefreshInbox()
+C.inbox.detail.scrollbar:SetValue(math.max(0,C.inbox.detail:GetHeight()-C.inbox.detail.viewHeight))
+C.inbox:SetSize(1024,560)
+check(C.inbox.detail.scroller:GetVerticalScroll()==math.max(0,C.inbox.detail:GetHeight()-C.inbox.detail.viewHeight),"shrinking window keeps latest messages at bottom")
+C.inbox:SetSize(1024,760); C.db.messageLimit=10; C.RefreshInbox()
 C.inbox.people.scrollbar:SetValue(150)
 check(C.inbox.people.scroller:GetVerticalScroll()==150,"people list regression starts scrolled")
 local refreshInbox=C.RefreshInbox; local refreshCount=0
@@ -410,6 +474,9 @@ check(refreshCount==1 and C.inbox.people.scroller:GetVerticalScroll()==150,"dupl
 C.RefreshInbox=refreshInbox; C.db.servicesEnabled=servicesEnabled
 click(C.inbox.detail,"Older messages")
 local oldPage=C.messagePages[archived.key]
+C.inbox:SetSize(1024,560)
+check(C.messagePages[archived.key]==oldPage,"resizing preserves explicit older-message page")
+C.inbox:SetSize(1024,760)
 C.inbox.detail.scrollbar:SetValue(math.max(0,C.inbox.detail:GetHeight()-C.inbox.detail.viewHeight))
 C.HandleEvent("CHAT_MSG_WHISPER","While reading older messages","Archive2-Home","",nil,nil,nil,nil,nil,nil,nil,5000)
 check(C.messagePages[archived.key]==oldPage,"other incoming chat cannot jump an older message page")

@@ -44,6 +44,23 @@ local function applyFocusPosition()
     C.focus:SetScale(C.db.scale); C.focus:ClearAllPoints(); C.focus:SetPoint("CENTER",UIParent,"CENTER",C.db.x,C.db.y)
 end
 function C.ResetPosition() C.db.x=C.defaults.x; C.db.y=C.defaults.y; applyFocusPosition() end
+function C.StartNotificationResize()
+    local x,y=GetCursorPosition()
+    C.notificationResize={x=x,y=y,scale=C.db.scale,left=C.db.x,top=C.db.y,w=C.focus:GetWidth(),h=C.focus:GetHeight()}
+end
+function C.UpdateNotificationResize()
+    local start=C.notificationResize; if not start then return end
+    local x,y=GetCursorPosition(); local parentScale=UIParent:GetEffectiveScale()
+    local dx=(x-start.x)/(start.w*parentScale); local dy=(start.y-y)/(start.h*parentScale)
+    local delta=math.abs(dx)>math.abs(dy) and dx or dy
+    C.db.scale=math.max(.65,math.min(1.6,math.floor((start.scale+delta)*100+.5)/100))
+    if not C.db.locked then
+        C.db.x=(start.left-start.w/2)*start.scale/C.db.scale+start.w/2
+        C.db.y=(start.top+start.h/2)*start.scale/C.db.scale-start.h/2
+    end
+    C.RefreshFocus(); if C.RefreshStylePreview then C.RefreshStylePreview() end
+end
+function C.StopNotificationResize() C.notificationResize=nil; C.focusElapsed=0 end
 function C.DismissFocus()
     if C.preview then C.preview=nil else if C.session.current then C.Dismiss(C.session,C.session.current.key) end end
     C.focusItem=nil; C.RefreshFocus(); C.RefreshInbox()
@@ -63,7 +80,7 @@ end
 local function renderCard(f,item,preview,embedded)
     if not item then f:Hide(); if not embedded then C.focusItem=nil end; return end
     if not embedded and C.focusItem~=item then C.focusItem=item; C.focusElapsed=0 end
-    f:SetWidth(C.db.width); f:SetHeight(C.db.showOriginal and 212 or 160); f:SetAlpha(1)
+    f:SetWidth(C.db.width); f:SetHeight(C.db.showOriginal and 212 or 160); f:SetAlpha(C.db.notificationAlpha)
     if C.StyleFrame then C.StyleFrame(f,"card") else f:SetBackdropColor(0.045,0.06,0.08,C.db.opacity) end
     if not embedded then f:SetFrameStrata(preview and "TOOLTIP" or "HIGH"); applyFocusPosition() end
     local palette=C.Palette and C.Palette()
@@ -72,6 +89,7 @@ local function renderCard(f,item,preview,embedded)
     f.icon:SetTexture(item.service and item.service.icon or "Interface\\Icons\\INV_Misc_Note_01")
     f.sender:SetText(item.sender); f.sender:SetWidth(C.db.width-100)
     local style=C.db.popupStyle or "Glass"
+    local capsule=C.db.popupShape=="Capsule"; local inset=capsule and 32 or 18
     local category=preview and "STYLE PREVIEW" or item.kind=="strong" and "SERVICE REQUEST" or item.kind=="warning" and "RAID WARNING" or item.kind=="mention" and "MENTION" or item.kind=="summary" and "CATCH UP" or "NEW MESSAGE"
     f.category=category
     f.age:SetText(category.."  ·  "..age(item.time))
@@ -92,28 +110,35 @@ local function renderCard(f,item,preview,embedded)
     f.avatar.letter:SetShown(item.service==nil)
     local y
     if style=="Spotlight" then
-        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",18,-16); f.age:SetWidth(C.db.width-36)
-        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",18,-48); f.avatar:SetSize(48,48)
-        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",80,-48); f.sender:SetWidth(C.db.width-98)
-        local headlineY=48+math.max(22,f.sender:GetStringHeight())+8
-        f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",80,-headlineY); f.head:SetWidth(C.db.width-98); C.StyleText(f.head,"section"); f.head:Show()
+        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",inset,-inset); f.age:SetWidth(C.db.width-2*inset)
+        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",inset,-(inset+30)); f.avatar:SetSize(48,48)
+        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",inset+62,-(inset+30)); f.sender:SetWidth(C.db.width-inset-80)
+        local headlineY=inset+30+math.max(22,f.sender:GetStringHeight())+8
+        f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",inset+62,-headlineY); f.head:SetWidth(C.db.width-inset-80); C.StyleText(f.head,"section"); f.head:Show()
         f.head:SetHeight(math.max(26,f.head:GetStringHeight())); y=math.max(108,headlineY+f.head:GetHeight()+12)
     else
-        local x=style=="Minimal" and 18 or 72
-        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",18,-18); f.avatar:SetSize(40,40)
-        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",x,-18); f.sender:SetWidth(C.db.width-x-18)
-        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",x,-18-math.max(20,f.sender:GetStringHeight())-4); f.age:SetWidth(C.db.width-x-18)
-        y=math.max(style=="Minimal" and 62 or 78,18+f.sender:GetStringHeight()+f.age:GetStringHeight()+14)
+        local x=style=="Minimal" and inset or inset+54
+        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",inset,-inset); f.avatar:SetSize(40,40)
+        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",x,-inset); f.sender:SetWidth(C.db.width-x-18)
+        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",x,-inset-math.max(20,f.sender:GetStringHeight())-4); f.age:SetWidth(C.db.width-x-18)
+        y=math.max(style=="Minimal" and 62 or 78,inset+f.sender:GetStringHeight()+f.age:GetStringHeight()+14)
         f.head:SetShown(item.kind=="strong" or item.kind=="warning" or not C.db.showOriginal)
-        if f.head:IsShown() then f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",18,-y); f.head:SetWidth(C.db.width-36); f.head:SetHeight(math.max(26,f.head:GetStringHeight())); y=y+f.head:GetHeight()+10 end
+        if f.head:IsShown() then f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",inset,-y); f.head:SetWidth(C.db.width-2*inset); f.head:SetHeight(math.max(26,f.head:GetStringHeight())); y=y+f.head:GetHeight()+10 end
     end
     f.icon:ClearAllPoints(); f.icon:SetPoint("CENTER",f.avatar,"CENTER",0,0); f.icon:SetSize(style=="Spotlight" and 32 or 26,style=="Spotlight" and 32 or 26)
     if C.db.showOriginal then
-        f.original:ClearAllPoints(); f.original:SetPoint("TOPLEFT",18,-y); f.original:SetWidth(C.db.width-36)
+        f.original:ClearAllPoints(); f.original:SetPoint("TOPLEFT",inset,-y); f.original:SetWidth(C.db.width-2*inset)
         local lines=style=="Minimal" and 2 or 3
         local bodyHeight=(C.db.focusFontSize or 14)*lines+(C.db.lineSpacing or 0)*(lines-1)
         f.original:SetHeight(bodyHeight); y=y+bodyHeight+8
-        if style~="Minimal" then f.footer:ClearAllPoints(); f.footer:SetPoint("TOPLEFT",18,-y); f.footer:SetWidth(C.db.width-36); y=y+f.footer:GetStringHeight()+10 end
+        if style~="Minimal" then f.footer:ClearAllPoints(); f.footer:SetPoint("TOPLEFT",inset,-y); f.footer:SetWidth(C.db.width-2*inset); y=y+f.footer:GetStringHeight()+10 end
+    end
+    if capsule then
+        local half=(C.db.width-72)/2
+        f.whisper:SetWidth(half); f.whisper.label:SetWidth(half-16); f.view:SetWidth(half); f.view.label:SetWidth(half-16)
+        f.dismiss:SetWidth(C.db.width-64); f.dismiss.label:SetWidth(C.db.width-80)
+    else
+        f.whisper:SetWidth(76); f.whisper.label:SetWidth(60); f.view:SetWidth(104); f.view.label:SetWidth(88); f.dismiss:SetWidth(76); f.dismiss.label:SetWidth(60)
     end
     local actionHeight=28
     for _,b in ipairs({f.whisper,f.view,f.dismiss}) do actionHeight=math.max(actionHeight,b.label:GetStringHeight()+14) end
@@ -122,8 +147,18 @@ local function renderCard(f,item,preview,embedded)
     f.whisper:ClearAllPoints(); f.whisper:SetPoint("TOPLEFT",14,f.actionsY)
     f.view:ClearAllPoints(); f.view:SetPoint("TOPLEFT",98,f.actionsY)
     f.dismiss:ClearAllPoints(); f.dismiss:SetPoint("TOPRIGHT",-14,f.actionsY)
-    f:SetHeight(y+actionHeight+16)
+    if capsule then
+        f.whisper:ClearAllPoints(); f.whisper:SetPoint("TOPLEFT",32,-y)
+        f.view:ClearAllPoints(); f.view:SetPoint("TOPRIGHT",-32,-y)
+        f.dismiss:ClearAllPoints(); f.dismiss:SetPoint("TOPLEFT",32,-y-actionHeight-6)
+        f:SetHeight(y+actionHeight*2+38)
+    else
+        f:SetHeight(y+actionHeight+24)
+    end
+    if f.resizeGrip then f.resizeGrip:ClearAllPoints(); f.resizeGrip:SetPoint("BOTTOMRIGHT",capsule and -32 or -2,capsule and 16 or 0) end
     if style=="Minimal" then f.edge:SetHeight(f:GetHeight()) end
+    f.edge:SetShown(C.db.popupShape=="Square"); f.shapeAccent=rgb
+    C.StyleFrame(f,"card"); C.StyleFrame(f.avatar,"avatar"); if f.shadow then C.StyleFrame(f.shadow,"shadow") end
     f:Show()
 end
 function C.RefreshFocus()
@@ -209,16 +244,18 @@ local function messageRow(body,message,sender)
         return r
     end)
     local clean=C.db.panelStyle=="Clean rows"
+    local pad=not clean and C.db.chatShape=="Pill bubbles" and 32 or 12
     local maxWidth=clean and body.width-8 or math.floor((body.width-12)*0.84)
     C.StyleText(bubble.meta,"meta"); C.StyleText(bubble.message,"message")
     bubble.meta:SetText((message.outgoing and "You" or sender).."  ·  "..age(message.time))
-    bubble.message:SetWidth(maxWidth-24); bubble.message:SetText(message.text)
+    bubble.message:SetWidth(maxWidth-2*pad); bubble.message:SetText(message.text)
     local measured=bubble.message.GetStringWidth and bubble.message:GetStringWidth() or maxWidth-24
-    local width=clean and maxWidth or math.max(128,math.min(maxWidth,measured+28))
-    bubble.meta:SetWidth(width-24); bubble.message:SetWidth(width-24)
+    local width=clean and maxWidth or math.max(128,math.min(maxWidth,measured+2*pad+4))
+    bubble.meta:ClearAllPoints(); bubble.meta:SetPoint("TOPLEFT",pad,-(pad==32 and 14 or 10))
+    bubble.meta:SetWidth(width-2*pad); bubble.message:SetWidth(width-2*pad)
     local metaHeight=bubble.meta:GetStringHeight()
-    bubble.message:ClearAllPoints(); bubble.message:SetPoint("TOPLEFT",12,-18-metaHeight)
-    local height=28+metaHeight+bubble.message:GetStringHeight()
+    bubble.message:ClearAllPoints(); bubble.message:SetPoint("TOPLEFT",pad,-(pad==32 and 22 or 18)-metaHeight)
+    local height=(pad==32 and 40 or 28)+metaHeight+bubble.message:GetStringHeight()
     bubble:SetSize(width,height); bubble:ClearAllPoints()
     bubble:SetPoint("TOPLEFT",not clean and message.outgoing and body.width-width-8 or 0,body.y)
     C.StyleFrame(bubble,clean and "flat" or message.outgoing and "messageOut" or "messageIn")
@@ -473,16 +510,23 @@ end
 function C.OpenSettings(category)
     showPanel(C.settings); C.RenderSettings(category)
 end
+local function fitComposer(ui,height)
+    local desired=height or math.max(172,134+ui.status:GetStringHeight())
+    if ui.desiredHeight~=desired then
+        ui.desiredHeight=desired
+        if not C.composerReflow then C.composerReflow=true; C.LayoutInbox(C.inbox:GetWidth(),C.inbox:GetHeight()); C.composerReflow=nil end
+    end
+end
 function C.RefreshComposer()
     local ui=C.inbox and C.inbox.reply
     if not ui then return end
     if C.panelPreview then
         ui.editor:ClearFocus(); ui.editor.boundKey=nil; ui.binding=true; ui.editor:SetText("Your reply belongs right here."); ui.binding=nil
-        ui.editor:EnableMouse(false); ui.recipient:SetText("STYLE PREVIEW  ·  sample conversation"); ui.status:SetText("Preview only. No messages are sent or saved."); ui.send:SetEnabled(false); ui:Show(); return
+        ui.editor:EnableMouse(false); ui.recipient:SetText("STYLE PREVIEW  ·  sample conversation"); ui.status:SetText("Preview only. No messages are sent or saved."); ui.send:SetEnabled(false); fitComposer(ui); ui:Show(); return
     end
     ui.editor:EnableMouse(true)
     local thread=C.session.threads[C.selected or ""]
-    if not thread then ui.editor:ClearFocus(); ui.editor.boundKey=nil; ui:Hide(); return end
+    if not thread then ui.editor:ClearFocus(); ui.editor.boundKey=nil; fitComposer(ui,172); ui:Hide(); return end
     if not C.CheckReplyTimeout(thread,GetTime()) then C.SaveHistoryThread(C.session,thread) end
     if ui.editor.boundKey~=thread.key then ui.editor:ClearFocus() end
     ui.editor.boundKey=thread.key
@@ -503,6 +547,7 @@ function C.RefreshComposer()
     ui.status:SetText(thread.replyError or (pending and "Waiting for the game's outgoing confirmation..." or length.." / 255  |  "..(C.db.enterToSend and "Enter sends; Shift+Enter adds a line" or "Click Send or press Ctrl+Enter")))
     local p=C.Palette(); local color=thread.replyError and p.warning or p.muted
     ui.status:SetTextColor(color[1],color[2],color[3])
+    fitComposer(ui)
     ui:Show()
 end
 function C.SaveInboxPosition(panel)
@@ -512,7 +557,11 @@ function C.SaveInboxPosition(panel)
 end
 function C.LayoutInbox(w,h)
     local inbox=C.inbox; if not inbox or not inbox.reply then return end
-    local rw=w-326; local replyY=h-206
+    local detail=inbox.detail
+    local key=C.panelPreview and C.previewSelection or C.selected
+    local latest=not C.messagePages or not C.messagePages[key or ""] or C.messagePages[key]>=(detail.pageCount or 1)
+    if latest and detail.scroller:GetVerticalScroll()>=math.max(0,detail:GetHeight()-detail.viewHeight)-24 then C.followReply=true end
+    local rw=w-326; local composerHeight=inbox.reply.desiredHeight or 172; local replyY=h-composerHeight-34
     resizeCanvas(inbox.people,252,h-140,22,-120)
     resizeCanvas(inbox.detail,rw,replyY-136,300,-120)
     inbox.rail:SetHeight(h-120)
@@ -521,7 +570,8 @@ function C.LayoutInbox(w,h)
         b:ClearAllPoints(); b:SetPoint("TOPRIGHT",inbox,"TOPRIGHT",-230+(i-1)*110,-18)
     end
     inbox.dismissPeer:ClearAllPoints(); inbox.dismissPeer:SetPoint("TOPRIGHT",-24,-79)
-    local reply=inbox.reply; reply:ClearAllPoints(); reply:SetPoint("TOPLEFT",300,-replyY); reply:SetWidth(rw)
+    local reply=inbox.reply; reply:ClearAllPoints(); reply:SetPoint("TOPLEFT",300,-replyY); reply:SetSize(rw,composerHeight)
+    C.StyleFrame(inbox,"panel"); C.StyleFrame(reply,"composer"); if inbox.shadow then C.StyleFrame(inbox.shadow,"shadow") end
     reply.recipient:SetWidth(rw-24); reply.scroll:SetWidth(rw-28); reply.editor:SetWidth(rw-40); reply.inputBackground:SetWidth(rw-20)
     reply.send:ClearAllPoints(); reply.send:SetPoint("TOPLEFT",rw-116,-120); reply.status:SetWidth(rw-140)
     if inbox.dragHeader then inbox.dragHeader:SetWidth(w-350) end
@@ -752,6 +802,7 @@ function C.RefreshStylePreview()
     for _,message in ipairs(studio.sampleMessages) do messageRow(b,message,"Avery") end
     finishBody(b)
     studio.chatInfo:SetText(C.db.panelStyle.."  ·  "..C.db.fontFace.."  ·  "..C.db.fontSize.." px")
+    studio.chatRoot:SetAlpha(C.db.chatAlpha)
     C.StyleText(studio.replyText,"message")
     studio.revision=(studio.revision or 0)+1
 end
@@ -769,8 +820,9 @@ local function createStylePreview(settings)
     studio.card.whisper:SetEnabled(false); studio.card.view:SetEnabled(false); studio.card.dismiss:SetEnabled(false)
     text(studio,"Chat window",16,-380,318,15)
     studio.chatInfo=text(studio,"",16,-406,318,11)
-    studio.messages=canvas(studio,326,92,12,-454)
-    studio.reply=frame("Frame",studio,318,32); studio.reply:SetPoint("TOPLEFT",16,-554); C.StyleFrame(studio.reply,"composer")
+    studio.chatRoot=frame("Frame",studio,326,136); studio.chatRoot:SetPoint("TOPLEFT",12,-454); C.StyleFrame(studio.chatRoot,"panel")
+    studio.messages=canvas(studio.chatRoot,326,92,0,0)
+    studio.reply=frame("Frame",studio.chatRoot,318,32); studio.reply:SetPoint("TOPLEFT",4,-100); C.StyleFrame(studio.reply,"composer")
     studio.replyText=text(studio.reply,"Write a reply…",10,-7,298,13)
     local guide=frame("Frame",settings,350,596); settings.guide=guide; guide:SetPoint("TOPLEFT",850,-104); C.StyleFrame(guide,"rail")
     text(guide,"Make it yours",20,-20,310,20)
@@ -783,12 +835,21 @@ function C.CreateUI()
     f:SetScript("OnEnter",function() hover(true) end); f:SetScript("OnLeave",function() hover(false) end)
     for _,b in ipairs({f.whisper,f.view,f.dismiss}) do b:SetScript("OnEnter",function() hover(true) end); b:SetScript("OnLeave",function() hover(false) end) end
     f:SetScript("OnUpdate",function(_,elapsed)
-        local hovered=C.db.pauseHover and (C.focusHovered or f:IsMouseOver())
+        if C.notificationResize then
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then C.StopNotificationResize() else C.UpdateNotificationResize(); return end
+        end
+        local hovered=C.preview and C.settings and C.settings:IsShown() and C.settingCategory=="Appearance" or C.db.pauseHover and (C.focusHovered or f:IsMouseOver())
         if not hovered then C.focusElapsed=(C.focusElapsed or 0)+elapsed end
-        f:SetAlpha(hovered and 1 or math.max(0,math.min(1,C.db.duration-(C.focusElapsed or 0))))
+        f:SetAlpha(C.db.notificationAlpha*(hovered and 1 or math.max(0,math.min(1,C.db.duration-(C.focusElapsed or 0)))))
         if (C.focusElapsed or 0)>=C.db.duration then if C.preview then C.preview=nil else C.Advance(C.session) end; C.focusItem=nil; C.RefreshFocus() end
         local item=C.preview or C.session.current; if item then f.age:SetText((f.category or "NEW MESSAGE").."  ·  "..age(item.time)) end
-    end); f:Hide()
+    end)
+    f.resizeGrip=button(f,"//",0,0,26,function() end); f.resizeGrip:ClearAllPoints(); f.resizeGrip:SetPoint("BOTTOMRIGHT",-2,0); f.resizeGrip:SetHeight(20)
+    f.resizeGrip.label:ClearAllPoints(); f.resizeGrip.label:SetPoint("TOPLEFT",2,-1); f.resizeGrip.label:SetWidth(22); C.StyleText(f.resizeGrip.label,"small")
+    f.resizeGrip:SetScript("OnMouseDown",function(_,key) if key=="LeftButton" then C.StartNotificationResize() end end)
+    f.resizeGrip:SetScript("OnMouseUp",C.StopNotificationResize)
+    f.resizeGrip:SetScript("OnEnter",function() hover(true) end); f.resizeGrip:SetScript("OnLeave",function() hover(false) end)
+    f:SetScript("OnHide",C.StopNotificationResize); f:Hide()
     local inbox=frame("Frame",UIParent,C.db.inboxWidth,C.db.inboxHeight); C.inbox=inbox; inbox:SetPoint("CENTER",UIParent,"CENTER",C.db.inboxX,C.db.inboxY); inbox:SetFrameStrata("DIALOG"); movable(inbox,"inbox"); inbox.shadow=shadow(inbox)
     text(inbox,"Converse",22,-20,220,22); text(inbox,"PRIVATE  ·  SAVED LOCALLY",22,-51,252,11)
     inbox.peerName=text(inbox,"Your messages",300,-22,246,20); inbox.peerName:SetHeight(28)

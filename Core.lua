@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.6.0"
+C.VERSION = "0.7.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -13,6 +13,8 @@ C.defaults = {
     serviceChannels="trade", nameAliases="", availability="available", repeatWindow=180, inboxLimit=100, messageLimit=30,
     scale=1, width=380, fontSize=14, opacity=0.96, duration=12, locked=false, x=290,y=30,
     inboxWidth=900,inboxHeight=660,inboxX=0,inboxY=0,
+    chatAlpha=1,notificationAlpha=1,messageOpacity=1,composerOpacity=1,
+    popupShape="Square",chatShape="Square",
     theme="Charcoal", popupStyle="Glass", panelStyle="Messenger", fontFace="Friz Quadrata", fontOutline="None", fontShadow=true,
     baseFontSize=13, smallFontSize=11, titleFontSize=20, focusFontSize=14, lineSpacing=3,
     panelOpacity=0.98, inboxScale=1, settingsScale=1, density="Comfortable", borderWidth=1,
@@ -31,9 +33,14 @@ function C.Preferences(saved)
     local limits={scale={0.65,1.6},width={300,520},fontSize={11,22},opacity={0.5,1},duration={4,60},inboxLimit={20,200},messageLimit={10,100},baseFontSize={11,18},smallFontSize={10,16},titleFontSize={16,26},focusFontSize={11,20},lineSpacing={0,10},panelOpacity={0.55,1},inboxScale={0.7,1.5},settingsScale={0.7,1.5},borderWidth={0,3}}
     limits.repeatWindow={30,3600}
     limits.inboxWidth={760,1400}; limits.inboxHeight={560,1000}; limits.inboxX={-10000,10000}; limits.inboxY={-10000,10000}
+    limits.opacity={0,1}; limits.panelOpacity={0,1}; limits.chatAlpha={0.2,1}; limits.notificationAlpha={0.2,1}; limits.messageOpacity={0,1}; limits.composerOpacity={0,1}
     for k,range in pairs(limits) do local number=tonumber(out[k]); if not number or number~=number then number=C.defaults[k] end; out[k]=math.max(range[1],math.min(range[2],number)) end
     local choices={theme=C.ThemeNames or {"Charcoal","Midnight","Light","Parchment","High contrast"},popupStyle={"Glass","Minimal","Spotlight"},panelStyle={"Messenger","Clean rows"},fontFace={"Friz Quadrata","Arial Narrow","Morpheus","Skurri"},fontOutline={"None","Outline","Thick outline"},density={"Comfortable","Compact"},accent={"teal","blue","gold","purple"}}
     for k,values in pairs(choices) do local valid=false; for _,value in ipairs(values) do if out[k]==value then valid=true end end; if not valid then out[k]=C.defaults[k] end end
+    for _,key in ipairs({"popupShape","chatShape"}) do
+        local valid=false; for _,shape in ipairs(key=="popupShape" and {"Square","Soft corners","Rounded","Capsule"} or {"Square","Soft corners","Rounded","Pill bubbles"}) do if out[key]==shape then valid=true end end
+        if not valid then out[key]=C.defaults[key] end
+    end
     for _,k in ipairs({"customBackground","customText","customBorder","customAccent"}) do
         if type(out[k])~="table" then out[k]=copy(C.defaults[k]) end
         for i=1,3 do local value=tonumber(out[k][i]); if not value or value~=value then value=C.defaults[k][i] end; out[k][i]=math.max(0,math.min(1,value)) end

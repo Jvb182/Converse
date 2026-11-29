@@ -108,10 +108,16 @@ local function paintFrame(f,role)
         local border=(role=="shadow" or role=="flat" or role=="primary" or role=="active") and 0 or db.borderWidth or 1
         f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile=border>0 and "Interface\\Buttons\\WHITE8X8" or nil,edgeSize=math.max(1,border)})
     end
-    local alpha=role=="flat" and 0 or role=="shadow" and p.shadow[4] or role=="card" and db.opacity or (role=="button" or role=="messageIn" or role=="messageOut" or role=="composer" or role=="primary" or role=="active" or role=="avatar") and 1 or db.panelOpacity
+    local alpha=role=="flat" and 0 or role=="shadow" and p.shadow[4] or role=="card" and db.opacity or role=="composer" and db.composerOpacity or (role=="messageIn" or role=="messageOut") and db.messageOpacity or (role=="button" or role=="primary" or role=="active" or role=="avatar") and 1 or db.panelOpacity
+    if role=="shadow" then
+        local parent=f.GetParent and f:GetParent()
+        local notification=parent and (parent==C.focus or C.settings and C.settings.studio and parent==C.settings.studio.card)
+        alpha=alpha*(notification and db.opacity or db.panelOpacity)
+    end
     if f.SetBackdropColor then f:SetBackdropColor(color[1],color[2],color[3],alpha) end
-    local edge=role=="messageIn" and p.incomingEdge or (role=="messageOut" or role=="avatar") and p.outgoingEdge or role=="card" and db.popupStyle=="Spotlight" and p.accent or p.hairline
+    local edge=role=="card" and f.shapeAccent or role=="messageIn" and p.incomingEdge or (role=="messageOut" or role=="avatar") and p.outgoingEdge or role=="card" and db.popupStyle=="Spotlight" and p.accent or p.hairline
     if f.SetBackdropBorderColor then f:SetBackdropBorderColor(edge[1],edge[2],edge[3],1) end
+    if C.PaintShape then C.PaintShape(f,role,color,edge,alpha,(role=="shadow" or role=="flat" or role=="primary" or role=="active") and 0 or db.borderWidth) end
     if (role=="button" or role=="flat" or role=="primary" or role=="active") and f.SetHighlightTexture and f.GetHighlightTexture then
         f:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
         local highlight=f:GetHighlightTexture()
@@ -150,7 +156,8 @@ function C.ApplyAppearance()
         end
         panel:SetScale(math.max(0.1,scale))
     end
-    if C.focus and C.focus.SetScale then C.focus:SetScale(db.scale) end
+    if C.focus and C.focus.SetScale then C.focus:SetScale(db.scale); if C.focus.SetAlpha then C.focus:SetAlpha(db.notificationAlpha) end end
+    if C.inbox and C.inbox.SetAlpha then C.inbox:SetAlpha(db.chatAlpha) end
     fitPanel(C.inbox,db.inboxScale); fitPanel(C.settings,db.settingsScale); fitPanel(C.wizard,db.settingsScale)
     if C.RefreshStylePreview then C.RefreshStylePreview() end
     if C.panelPreview and C.RefreshInbox then C.RefreshInbox() end

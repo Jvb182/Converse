@@ -11,7 +11,7 @@ def shipping_files():
     version = re.search(r"^## Version:\s*(\S+)", toc, re.M).group(1)
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?", version):
         raise ValueError("Unsafe or missing release version")
-    files = {"Converse.toc", "Bindings.xml", "README.md",
+    files = {"Converse.toc", "Bindings.xml", "README.md", "Media/Circle.tga", "Media/CornerEdges.tga",
              "docs/DESIGN.md", "docs/PRODUCT.md", "docs/VERIFICATION.md"}
     def add_file(name):
         name = name.replace("\\", "/")
