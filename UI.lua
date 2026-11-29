@@ -268,7 +268,9 @@ function C.RenderSettings(category)
         label(b,"A calmer place to talk")
         label(b,"Converse keeps session conversations separate from normal chat. Only preferences and services survive a reload.",true)
         check(b,"Enable Converse","enabled"); check(b,"Show minimap launcher","minimap")
+        check(b,"Send replies with Enter (Shift+Enter for a new line)","enterToSend")
         step(b,"People kept in inbox","inboxLimit",20,200,20); step(b,"Messages per conversation","messageLimit",10,100,10)
+        label(b,"Unsent replies are kept if you lower the inbox limit. Send or clear those drafts to free their places.",true)
         label(b,"Inbox keybinding",false); label(b,"Open Game Menu > Key Bindings > Converse to bind the inbox and dismiss actions. No key is assigned automatically.",true)
         rowButton(b,"Replay first-time setup",function() C.settings:Hide(); C.ShowSetup(1) end)
         rowButton(b,"Clear session conversations",function() C.confirmClear=not C.confirmClear; if C.confirmClear then C.RenderSettings("Conversations") end end)
@@ -298,8 +300,48 @@ end
 function C.OpenSettings(category)
     showPanel(C.settings); C.RenderSettings(category)
 end
+function C.RefreshComposer()
+    local ui=C.inbox and C.inbox.reply
+    if not ui then return end
+    local thread=C.session.threads[C.selected or ""]
+    if not thread then ui.editor:ClearFocus(); ui.editor.boundKey=nil; ui:Hide(); return end
+    C.CheckReplyTimeout(thread,GetTime())
+    if ui.editor.boundKey~=thread.key then ui.editor:ClearFocus() end
+    ui.editor.boundKey=thread.key
+    local draft=thread.draft or ""
+    if ui.editor:GetText()~=draft then
+        ui.binding=true; ui.editor:SetText(draft); ui.binding=nil
+    end
+    ui.recipient:SetText("Reply to "..thread.sender..(thread.transport=="bnet" and "  (Battle.net)" or ""))
+    local top=16+math.max(20,ui.recipient:GetStringHeight())
+    ui.scroll:ClearAllPoints(); ui.scroll:SetPoint("TOPLEFT",12,-top); ui.scroll:SetHeight(math.max(44,106-top))
+    ui.inputBackground:ClearAllPoints(); ui.inputBackground:SetPoint("TOPLEFT",10,-top+2); ui.inputBackground:SetHeight(ui.scroll:GetHeight()+4)
+    C.StyleText(ui.editor,"message")
+    local pending=thread.pendingReply~=nil
+    ui.send.label:SetText(pending and "Sending..." or "Send")
+    local length=#ui.editor:GetText()
+    ui.send:SetEnabled(not pending and ui.editor:GetText():find("%S")~=nil and length<=255)
+    ui.status:SetText(thread.replyError or (pending and "Waiting for the game's outgoing confirmation..." or length.." / 255  |  "..(C.db.enterToSend and "Enter sends; Shift+Enter adds a line" or "Click Send or press Ctrl+Enter")))
+    local p=C.Palette(); local color=thread.replyError and p.warning or p.muted
+    ui.status:SetTextColor(color[1],color[2],color[3])
+    ui:Show()
+end
+function C.SendCurrentReply()
+    local ui=C.inbox.reply; local thread=C.session.threads[ui.editor.boundKey or ""]
+    if not thread or thread.key~=C.selected then return false end
+    local text=ui.editor:GetText(); thread.draft=text
+    local sent,reason=C.SendReply(thread,text)
+    if sent then C.followReply=true end
+    if not sent then thread.replyError=reason end
+    C.RefreshComposer()
+    return sent
+end
 function C.RefreshInbox()
     if not C.inbox or not C.inbox:IsShown() then return end
+    local detail=C.inbox.detail
+    local oldScroll=detail.scroller:GetVerticalScroll()
+    local previousKey=detail.threadKey
+    local following=previousKey~=C.selected or C.followReply or oldScroll>=math.max(0,detail:GetHeight()-detail.viewHeight)-24
     local b=C.inbox.people; clear(b)
     local list={}; for _,key in ipairs(C.session.order) do local t=C.session.threads[key]; if C.inboxFilter=="All" or t.status==C.inboxFilter then list[#list+1]=t end end
     table.sort(list,function(a,b) return a.updated>b.updated end)
@@ -313,7 +355,7 @@ function C.RefreshInbox()
     local d=C.inbox.detail; clear(d); local t=C.session.threads[C.selected or ""]
     if t then
         label(d,t.sender); label(d,t.status.."  |  "..(t.transport=="bnet" and "Battle.net" or "Character").."  |  Session only",true)
-        rowButton(d,"Whisper "..t.sender,function() C.OpenWhisper(t.sender,t.service and t.service.draft or "",t) end)
+        rowButton(d,"Reply here",function() C.OpenWhisper(t.sender,t.service and t.service.draft or "",t) end)
         rowButton(d,t.status=="Dismissed" and "Reopen conversation" or "Dismiss conversation",function()
             if t.status=="Dismissed" then t.status="New" else C.Dismiss(C.session,t.key) end; C.RefreshInbox(); C.RefreshFocus()
         end)
@@ -329,8 +371,23 @@ function C.RefreshInbox()
             label(d,(m.outgoing and "You" or t.sender).."  |  "..math.max(0,math.floor(GetTime()-m.time)).."s ago",true)
             local tx=label(d,m.text,true); local oldHeight=tx:GetStringHeight(); C.StyleText(tx,"message"); d.y=d.y-math.max(0,tx:GetStringHeight()-oldHeight)
         end
-    else label(d,"Your conversations, in one place"); label(d,"Select a person to see their request and the messages you exchanged. Whisper opens the game's normal composer; only you send the message.",true) end
+    else label(d,"Your conversations, in one place"); label(d,"Select a person to read the conversation and reply below. Your reply stays in Converse until you press Send or Enter.",true) end
     finishBody(d)
+    d.threadKey=C.selected; C.followReply=nil
+    d.scrollbar:SetValue(following and math.max(0,d:GetHeight()-d.viewHeight) or math.min(oldScroll,math.max(0,d:GetHeight()-d.viewHeight)))
+    C.RefreshComposer()
+end
+function C.OpenWhisper(sender,draft,target)
+    local key=target and target.key or target and target.transport=="bnet" and target.bnetAccountID and "bn:"..target.bnetAccountID or C.Identity(sender)
+    local thread=C.session.threads[key]
+    if not thread then return false end
+    if not thread.draft or thread.draft=="" then thread.draft=draft or "" end
+    C.selected=key
+    if C.inboxFilter~="All" and C.inboxFilter~=thread.status then C.inboxFilter="All"; C.inbox.filter.label:SetText("All") end
+    showPanel(C.inbox); C.RefreshInbox()
+    C.inbox.reply.editor:SetFocus()
+    if C.inbox.reply.editor.SetCursorPosition then C.inbox.reply.editor:SetCursorPosition(#C.inbox.reply.editor:GetText()) end
+    return true
 end
 function C.ToggleInbox(key)
     if not C.db.setupComplete then C.ShowSetup(C.db.setupStep); return end
@@ -357,7 +414,7 @@ function C.RunDemo(kind)
         end
     end
     local result=C.Classify(event,C.db,C.session.player)
-    local outcome=result.alert and "A real message would show a Focus card like this. On real cards, Whisper opens a reply draft and Open inbox shows the conversation." or result.classification~="ignored" and "This would stay in your inbox quietly. Your current attention settings do not show a card for it." or "Your current rules would leave this in normal chat. You can change those rules in Attention."
+    local outcome=result.alert and "A real message would show a Focus card like this. Reply opens its conversation and editor inside Converse; Open inbox lets you read the thread." or result.classification~="ignored" and "This would stay in your inbox quietly. Your current attention settings do not show a card for it." or "Your current rules would leave this in normal chat. You can change those rules in Attention."
     C.demoState={text='Example message: "'..event.text..'"',outcome=outcome}
     if result.alert then C.Preview({demo=true,sender=event.sender,text=event.text,kind=result.classification})
     else C.preview=nil; C.RefreshFocus() end
@@ -401,7 +458,7 @@ function C.ShowSetup(page)
         if C.demoState then label(b,C.demoState.text,true); label(b,C.demoState.outcome,true)
         else label(b,"Click a sample to see whether your current rules would show a card or save it quietly.",true) end
         label(b,"When it is real")
-        label(b,"Whisper opens the game's normal reply box. Edit the draft and send it yourself. Open inbox shows the messages you exchange with that person. Dismiss puts the card away.",true)
+        label(b,"Reply opens the conversation inside Converse. Type below the messages, then press Send or Enter. Character and Battle.net replies both stay here. Dismiss puts only the alert card away.",true)
         label(b,"These are samples. No chat is sent and no real conversation is created. Finish whenever you are ready; you do not have to run a test.",true)
     end
     finishBody(b); C.wizard.back:SetShown(C.setupPage>1); C.wizard.next.label:SetText(C.setupPage==4 and "Open my inbox" or "Next")
@@ -413,7 +470,7 @@ function C.CreateUI()
     f.head=text(f,"",15,-66,350,14); f.head:SetHeight(36)
     f.original=text(f,"",15,-106,350,14); f.original:SetHeight(42)
     f.footer=text(f,"Full message and history in inbox",15,-150,270,10)
-    f.whisper=button(f,"Whisper",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end)
+    f.whisper=button(f,"Reply",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end)
     f.view=button(f,"Open inbox",98,-176,104,function() if not C.preview and C.session.current then C.ToggleInbox(C.session.current.key) end end)
     f.dismiss=button(f,"Dismiss",210,-176,76,C.DismissFocus)
     local function hover(value) C.focusHovered=value end
@@ -426,15 +483,47 @@ function C.CreateUI()
         if (C.focusElapsed or 0)>=C.db.duration then if C.preview then C.preview=nil else C.Advance(C.session) end; C.focusItem=nil; C.RefreshFocus() end
         local item=C.preview or C.session.current; if item then f.age:SetText(math.max(0,math.floor(GetTime()-item.time)).."s ago") end
     end); f:Hide()
-    local inbox=frame("Frame",UIParent,820,560); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox)
+    local inbox=frame("Frame",UIParent,820,660); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox)
     text(inbox,"Converse",22,-20,220,22); text(inbox,"Conversations stay here for this session.",22,-50,520,12)
     button(inbox,"Setup",490,-18,100,function() C.ShowSetup(1) end)
     button(inbox,"Settings",600,-18,100,function() C.OpenSettings() end); button(inbox,"Close",710,-18,90,function() inbox:Hide() end)
     C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,210,function()
         local options={"All","New","Replied","Dismissed","Possible Leads"}; local idx=1; for i,v in ipairs(options) do if C.inboxFilter==v then idx=i%#options+1 end end; C.inboxFilter=options[idx]; C.inbox.filter.label:SetText(C.inboxFilter); C.RefreshInbox()
     end); inbox.filter=filter
-    text(inbox,"Scroll either panel to read more.",260,-87,500,12)
-    inbox.people=canvas(inbox,224,420,22,-120); inbox.detail=canvas(inbox,530,420,264,-120); inbox:Hide()
+    text(inbox,"Read above. Reply below. Your recipient stays selected.",260,-87,500,12)
+    inbox.people=canvas(inbox,224,520,22,-120); inbox.detail=canvas(inbox,530,330,264,-120)
+    local reply=frame("Frame",inbox,530,172); inbox.reply=reply; reply:SetPoint("TOPLEFT",264,-470)
+    reply.recipient=text(reply,"",12,-10,500,13)
+    reply.inputBackground=frame("Frame",reply,506,74); C.StyleFrame(reply.inputBackground,"button"); reply.inputBackground:SetPoint("TOPLEFT",10,-34)
+    reply.scroll=CreateFrame("ScrollFrame",nil,reply); reply.scroll:SetPoint("TOPLEFT",12,-36); reply.scroll:SetSize(502,70)
+    reply.editor=CreateFrame("EditBox",nil,reply.scroll); reply.editor:SetSize(490,70); reply.editor:SetMultiLine(true); reply.editor:SetAutoFocus(false); reply.editor:SetMaxLetters(1024)
+    C.StyleText(reply.editor,"message"); reply.scroll:SetScrollChild(reply.editor)
+    reply.editor:SetScript("OnTextChanged",function(self)
+        if reply.binding then return end
+        local thread=C.session.threads[self.boundKey or ""]
+        if thread then thread.draft=self:GetText(); thread.replyError=nil end
+        C.RefreshComposer()
+    end)
+    reply.editor:SetScript("OnCursorChanged",function(_,_,y,_,height)
+        local offset=reply.scroll:GetVerticalScroll(); local cursor=-y
+        if cursor<offset then reply.scroll:SetVerticalScroll(cursor)
+        elseif cursor+height>offset+reply.scroll:GetHeight() then reply.scroll:SetVerticalScroll(cursor+height-reply.scroll:GetHeight()) end
+    end)
+    reply.editor:SetScript("OnEnterPressed",function(self)
+        if (IsShiftKeyDown and IsShiftKeyDown()) or (not C.db.enterToSend and not (IsControlKeyDown and IsControlKeyDown())) then self:Insert("\n")
+        else C.SendCurrentReply() end
+    end)
+    reply.editor:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+    reply.send=button(reply,"Send",414,-120,100,C.SendCurrentReply)
+    reply.status=text(reply,"",12,-120,390,11); reply:Hide()
+    inbox:SetScript("OnHide",function() reply.editor:ClearFocus() end)
+    inbox:SetScript("OnUpdate",function(_,elapsed)
+        C.replyTick=(C.replyTick or 0)+elapsed
+        if C.replyTick<0.5 then return end; C.replyTick=0
+        for _,thread in pairs(C.session.threads) do C.CheckReplyTimeout(thread,GetTime()) end
+        C.RefreshComposer()
+    end)
+    inbox:Hide()
     local settings=frame("Frame",UIParent,820,600); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings)
     text(settings,"Converse / Settings",22,-20,550,22); text(settings,"Changes save automatically. Scroll the panel for more options.",22,-52,650,12)
     button(settings,"Setup",490,-18,100,function() C.ShowSetup(1) end)

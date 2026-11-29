@@ -23,7 +23,9 @@ function methods:GetHeight() return self.height end
 function methods:GetCenter() return 960,540 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetParent() return self.parent end
-function methods:SetText(t) self.text=t end
+function methods:SetText(t) self.text=t; if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self,false) end end
+function methods:SetEnabled(value) self.enabled=value end
+function methods:Insert(value) self:SetText(self.text..value) end
 function methods:GetText() return self.text end
 function methods:SetFont(path,size,flags) self.fontPath=path; self.fontSize=size; self.fontFlags=flags end
 function methods:SetSpacing(value) self.spacing=value end
@@ -42,10 +44,15 @@ function methods:ClearFocus() if self.focus then self.focus=false; if self.scrip
 function methods:SetFocus() self.focus=true end
 function methods:SetVerticalScroll(v) self.scroll=v end
 function methods:GetVerticalScroll() return self.scroll or 0 end
+function methods:SetMinMaxValues(low,high) self.low=low; self.high=high end
+function methods:SetValue(value)
+    self.value=math.max(self.low or 0,math.min(self.high or value,value))
+    if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,self.value) end
+end
 function methods:SetFrameStrata(v) self.strata=v end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:SetBackdropColor(...) self.background={...} end
-for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetMinMaxValues","SetValue","SetValueStep","SetOrientation","SetThumbTexture"}) do methods[name]=function() end end
+for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetValueStep","SetOrientation","SetThumbTexture"}) do methods[name]=function() end end
 function CreateFrame(kind,name,parent) return obj(kind,parent,name) end
 UIParent=obj("Frame"); Minimap=obj("Frame"); GameTooltip=obj("Frame"); DEFAULT_CHAT_FRAME={AddMessage=function() end}
 STANDARD_TEXT_FONT="Fonts\\FRIZQT__.TTF"; UISpecialFrames={}; SlashCmdList={}
@@ -56,11 +63,16 @@ function GetNormalizedRealmName() return "Home" end
 function InCombatLockdown() return false end
 function GetCursorPosition() return 960,540 end
 local drafts,sounds=0,0
-ChatFrameUtil={OpenChat=function(command) drafts=drafts+1; check(command=="/w Buyer-Other Hey! Still need help?","whisper draft targets realm sender") end}
-function SendChatMessage() error("Converse must never send chat") end
+local sends={}
+ChatFrameUtil={OpenChat=function() drafts=drafts+1; error("Converse must keep its composer inside its own UI") end}
+C_ChatInfo={SendChatMessage=function(message,kind,language,target) sends[#sends+1]={message=message,target=target,kind=kind} end}
+C_BattleNet={SendWhisper=function(target,message) sends[#sends+1]={message=message,target=target,kind="BN_WHISPER"} end}
+function SendChatMessage() error("Legacy API should not be selected when modern API exists") end
+function IsShiftKeyDown() return false end
+function IsControlKeyDown() return false end
 function PlaySound() sounds=sounds+1 end
 local function loadAddon(namespace)
-    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
+    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","Composer.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
 end
 local C={}; loadAddon(C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
@@ -93,7 +105,7 @@ C.db.servicesEnabled=true
 C.HandleEvent("CHAT_MSG_CHANNEL","WTB Arcanite xmute","Buyer-Other","", "Trade",nil,nil,nil,nil,"Trade",nil,44)
 check(#C.session.order==1 and C.session.current,"live buyer handled")
 local t=C.session.threads["buyer-other"]; C.OpenWhisper("Buyer-Other","Hey! Still need help?")
-check(drafts==1 and t.status=="New","draft stays New")
+check(drafts==0 and t.status=="New" and C.inbox.reply.editor:GetText()=="Hey! Still need help?","owned composer opens editable draft while status stays New")
 C.HandleEvent("CHAT_MSG_WHISPER_INFORM","Hello","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,45)
 check(t.status=="Replied","real outgoing event marks Replied")
 C.HandleEvent("CHAT_MSG_WHISPER","Thanks","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,46)
@@ -128,10 +140,7 @@ check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),
 C.HandleEvent("CHAT_MSG_CHANNEL","WTB Arcanite xmute","Buyer-Other","", "Trade",nil,nil,nil,nil,"Trade",nil,44)
 check(#C.session.order==1,"event duplicate no extra person")
 -- Battle.net is a separate event transport, with multi-word display names.
-local bnTarget,bnDraft,bnFocus
-local bnBox={SetText=function(_,value) bnDraft=value end,SetFocus=function() bnFocus=true end}
-ChatFrameUtil.SendBNetTell=function(name) bnTarget=name end
-ChatFrameUtil.GetActiveWindow=function() return bnBox end
+ChatFrameUtil.SendBNetTell=function() error("Native Battle.net composer must not open") end
 ChatFrameUtil.GetLastTellTarget=function() return "Private Name", "BN_WHISPER" end
 check(C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER") and C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER_INFORM"),"both Battle.net events subscribed")
 C.eventFrame.scripts.OnEvent(C.eventFrame,"CHAT_MSG_BN_WHISPER","Hello there","Friend Example","",nil,nil,nil,nil,nil,nil,nil,901,nil,12345,false)
@@ -139,7 +148,7 @@ local bn=C.session.threads["bn:12345"]
 check(bn and bn.sender=="Friend Example" and bn.transport=="bnet","raw BN event captures full display name without realm suffix")
 check(bn.status=="New" and C.receivedCounts.CHAT_MSG_BN_WHISPER==1,"raw BN event recorded and counted")
 C.OpenWhisper(bn.sender,"An editable draft",bn)
-check(bnTarget=="Friend Example" and bnDraft=="An editable draft" and bnFocus,"Battle.net reply uses native composer, not slash name parsing")
+check(C.inbox.reply.editor.boundKey==bn.key and C.inbox.reply.editor:GetText()=="An editable draft" and C.inbox.reply.editor:HasFocus(),"Battle.net reply focuses the owned account-bound composer")
 check(bn.status=="New","opening native BN composer does not mark replied")
 C.eventFrame.scripts.OnEvent(C.eventFrame,"CHAT_MSG_BN_WHISPER_INFORM","My reply","Friend Example","",nil,nil,nil,nil,nil,nil,nil,902,nil,12345,false)
 check(bn.status=="Replied" and #bn.messages==2,"raw outgoing BN event joins same account thread")
@@ -149,7 +158,50 @@ local diagnosticText=table.concat(diagnosticLines,"\n")
 check(diagnosticText:find("BN_WHISPER",1,true) and diagnosticText:find("listening, received 1",1,true),"built-in diagnostics show live transport subscriptions and counts")
 check(not diagnosticText:find("Friend Example",1,true) and not diagnosticText:find("Private Name",1,true) and not diagnosticText:find("Hello there",1,true),"diagnostics omit sender names and message text")
 check(not C.db.receivedCounts and not C.db.eventErrors,"transport diagnostics remain session-only")
-local before=#C.session.order; C.OpenSettings("Test & Help")
+-- Only an explicit editor send dispatches. Incoming messages never retarget it.
+local editor=C.inbox.reply.editor
+editor:SetText("Draft for Battle.net")
+C.OpenWhisper(t.sender,"",t)
+editor:SetText("Draft for character")
+C.HandleEvent("CHAT_MSG_BN_WHISPER","Another incoming message","Friend Example","",nil,nil,nil,nil,nil,nil,nil,903,nil,12345,false)
+check(editor.boundKey==t.key and editor:GetText()=="Draft for character","incoming other-thread message cannot retarget or replace editor")
+C.OpenSettings("Appearance"); C.ToggleInbox(t.key)
+check(editor:GetText()=="Draft for character" and t.draft=="Draft for character","settings roundtrip retains draft")
+C.OpenWhisper(bn.sender,"",bn)
+check(editor:GetText()=="Draft for Battle.net","switching threads restores each exact draft")
+local sendCount=#sends
+editor.scripts.OnEnterPressed(editor)
+check(#sends==sendCount+1 and sends[#sends].target==12345 and sends[#sends].kind=="BN_WHISPER","Enter sends through exact Battle.net account API")
+check(bn.pendingReply and editor:GetText()=="Draft for Battle.net" and not C.inbox.reply.send.enabled,"pending send retains draft and disables duplicate Send")
+C.SendCurrentReply(); check(#sends==sendCount+1,"repeated Send while pending does not duplicate")
+editor:SetText("My next draft")
+C.HandleEvent("CHAT_MSG_BN_WHISPER_INFORM","Draft for Battle.net","Friend Example","",nil,nil,nil,nil,nil,nil,nil,904,nil,12345,false)
+check(not bn.pendingReply and editor:GetText()=="My next draft","acknowledgement preserves newer text typed while pending")
+C.SendCurrentReply()
+C.HandleEvent("CHAT_MSG_BN_WHISPER_INFORM","My next draft","Friend Example","",nil,nil,nil,nil,nil,nil,nil,905,nil,12345,false)
+check(editor:GetText()=="" and bn.status=="Replied","acknowledged unchanged draft clears and real outgoing state is Replied")
+C.OpenWhisper(t.sender,"",t); editor:SetText("Exact realm reply"); C.inbox.reply.send.scripts.OnClick()
+check(sends[#sends].target=="Buyer-Other" and sends[#sends].kind=="WHISPER","Send button routes character reply with realm intact")
+C.HandleEvent("CHAT_MSG_WHISPER_INFORM","Exact realm reply","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,906)
+check(editor:GetText()=="","character outgoing echo clears acknowledged editor")
+function IsShiftKeyDown() return true end
+editor:SetText("One line"); local beforeShift=#sends; editor.scripts.OnEnterPressed(editor)
+check(editor:GetText()=="One line\n" and #sends==beforeShift,"Shift+Enter adds a line without dispatch")
+function IsShiftKeyDown() return false end
+C.OpenWhisper(bn.sender,"",bn); editor:SetText("Offline draft"); C.SendCurrentReply()
+C.HandleEvent("CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE","","Friend Example","",nil,nil,nil,nil,nil,nil,nil,907,nil,12345,false)
+check(not bn.pendingReply and editor:GetText()=="Offline draft" and bn.replyError:find("offline",1,true),"offline event retains draft and shows recipient-scoped failure")
+check(drafts==0 and not C.db.drafts and not C.db.pendingReply,"whole conversation stays in own UI with session-only drafts")
+C.ToggleInbox(t.key)
+for i=1,12 do C.HandleEvent("CHAT_MSG_WHISPER",string.rep("Words ",35)..i,"Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,1000+i) end
+local transcript=C.inbox.detail
+transcript.scrollbar:SetValue(0)
+C.HandleEvent("CHAT_MSG_WHISPER","Latest message while reading older ones","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,1100)
+check(transcript.scroller:GetVerticalScroll()==0,"incoming message preserves position when reading older messages")
+transcript.scrollbar:SetValue(math.max(0,transcript:GetHeight()-transcript.viewHeight))
+C.HandleEvent("CHAT_MSG_WHISPER","Latest message at bottom","Buyer-Other","",nil,nil,nil,nil,nil,nil,nil,1101)
+check(transcript.scroller:GetVerticalScroll()==math.max(0,transcript:GetHeight()-transcript.viewHeight),"conversation follows latest messages when already at bottom")
+local before=#C.session.order; local beforeSampleSends=#sends; C.OpenSettings("Test & Help")
 click(C.settings.body,"Advanced: test a specific message")
 click(C.settings.body,"Check what Converse would do")
 check(#C.session.order==before and sounds==0,"tester creates no live side effects")
@@ -157,7 +209,7 @@ local beforeQueue=#C.session.queue; local beforeStatus=t.status
 C.ShowSetup(4); click(C.wizard.body,"Show me a sample whisper")
 check(C.demoState and C.demoState.outcome:find("Focus card",1,true),"guided sample explains card and conversation")
 check(C.preview and C.preview.sender=="Example-Realm","guided sample shows labeled preview")
-check(#C.session.order==before and #C.session.queue==beforeQueue and t.status==beforeStatus and sounds==0,"guided demo does not mutate live history queue or status")
+check(#C.session.order==before and #C.session.queue==beforeQueue and t.status==beforeStatus and sounds==0 and #sends==beforeSampleSends,"guided demo does not mutate live history queue or status or send chat")
 check(not C.wizard.body.pools.edit or not C.wizard.body.pools.edit[1]:IsShown(),"guided demo does not expose technical tester fields")
 check(not C.db.threads and not C.db.queue and not C.db.messages,"saved prefs do not contain session history")
 C.ShowSetup(4); C.wizard.next.scripts.OnClick(); check(C.db.setupComplete and not C.wizard:IsShown() and C.inbox:IsShown(),"finish setup saves completion and opens inbox")

@@ -16,11 +16,15 @@ Settings replaces the inbox while you configure Converse. Use the **Inbox** butt
 
 ## Conversations and attention
 
-The inbox groups session messages by player, including realm when supplied. Both character and Battle.net whispers are captured. Battle.net conversations retain full display names and use account IDs separately from character identities; replies open the native Battle.net composer. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
+The inbox groups session messages by player, including realm when supplied. Both character and Battle.net whispers are captured. Battle.net conversations retain full display names and use account IDs separately from character identities. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
 
 One Focus card shows the important message, its sender and category, and actions to whisper, open the conversation, or dismiss. Hover pauses expiry. Raid warnings take priority; interrupted work remains queued. Profession requests received during combat enter the inbox quietly, followed by one summary after combat.
 
-Reply opens the game's normal whisper composer with the correct recipient and an editable draft. **You send the message.** Opening or cancelling a draft does not mark a request Replied; an actual outgoing whisper does. Converse never automatically advertises or sends chat.
+**Reply stays inside Converse.** Select a conversation or click Reply on its card, then type in the editor below the messages. The recipient is shown above the editor. Press **Send** or **Enter** to send; Shift+Enter adds a draft line break. You can turn Enter-to-send off in Conversations (Send or Ctrl+Enter still works). Line breaks are sent as spaces in one whisper.
+
+Drafts are kept separately per conversation while the add-on is running. Switching people, opening settings, or receiving another alert never changes the recipient of your current draft. Both character and Battle.net replies use their exact native target, without opening the normal WoW chat box.
+
+**You decide when to send.** Opening a draft does not mark a request Replied. The real outgoing event updates the thread and clears only the acknowledged draft; text typed afterward is kept. While waiting, duplicate sends are blocked. API errors, offline Battle.net contacts, and a ten-second confirmation timeout show a reason and keep the draft for manual retry. There are no automatic advertisements, retries, or sample messages sent to players.
 
 ## Any profession, recipe, or custom offer
 
@@ -48,7 +52,7 @@ Appearance includes five full themes (Charcoal, Midnight, Light, Parchment, High
 
 Attention, services, conversation retention, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
 
-**Privacy:** conversation and public-message history, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
+**Privacy:** conversation and public-message history, unsent drafts, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
 
 If a message is missing, `/converse diagnostics` reports event subscriptions, received-event counts, capture state, the game's last whisper transport, and error status locally. It does not print sender names or message contents and requires no custom-script permission. Messages already in normal-chat scrollback before reload are not imported into Converse.
 

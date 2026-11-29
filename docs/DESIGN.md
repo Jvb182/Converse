@@ -1,5 +1,11 @@
 # Converse: first-release experience
 
+## 0.3.0 conversation editor
+
+Replies now stay inside Converse, superseding the earlier normal-composer design below. A bordered editor is pinned beneath the selected conversation with a fixed recipient label, Send action, pending/error status, and configurable Enter-to-send. Focus-card Reply opens and focuses it. Incoming alerts never select another recipient. Each thread keeps its unsent draft for the current session; thread/settings changes and refreshed messages do not overwrite it.
+
+Only native outgoing events add sent history and mark Replied. Duplicate dispatch is blocked while awaiting acknowledgement; failed or unconfirmed sends retain the draft and require manual retry. The transcript follows new messages when already at the bottom and preserves the reader's position when scrolled back. Inbox retention protects drafted/pending threads, including when its limit is lowered.
+
 Converse is a clean, customizable way to notice and follow conversations without watching every line of chat. Service matching is an optional way to begin a conversation. The product name is **Converse**, without a branding suffix.
 
 ## Main surfaces

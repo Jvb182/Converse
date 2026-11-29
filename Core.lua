@@ -1,13 +1,13 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.2.1"
+C.VERSION = "0.3.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
 end
 C.Copy = copy
 C.defaults = {
-    enabled=true, setupComplete=false, setupStep=1, whispers=true, mentions=true, raid=true, servicesEnabled=false,
+    enabled=true, setupComplete=false, setupStep=1, whispers=true, mentions=true, raid=true, servicesEnabled=false, enterToSend=true,
     quietCombat=true, sound=false, minimap=true, minimapAngle=210,
     channels={say=true,yell=true,party=true,raid=true,guild=true,officer=true,instance=true,channel=true},
     serviceChannels="trade", nameAliases="", availability="available", inboxLimit=100, messageLimit=30,
@@ -170,12 +170,22 @@ function C.Process(session,e)
         if r.classification=="outgoing" then t.status="Replied"; t.unread=0; removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
         else t.unread=t.unread+1; if t.status=="Dismissed" or t.status=="Possible Leads" then t.status="New" end end
         t.messages[#t.messages+1]={text=e.text,time=now,outgoing=r.classification=="outgoing",kind=r.classification}
+        if r.classification=="outgoing" and C.AcknowledgeReply then C.AcknowledgeReply(t,e.text) end
         while #t.messages>session.db.messageLimit do table.remove(t.messages,1) end
     end
     while #session.order>session.db.inboxLimit do
-        local oldest=1; for i=2,#session.order do if session.threads[session.order[i]].updated<session.threads[session.order[oldest]].updated then oldest=i end end
+        local oldest
+        for i,candidate in ipairs(session.order) do
+            local thread=session.threads[candidate]
+            local protected=thread.pendingReply or type(thread.draft)=="string" and thread.draft:find("%S")
+            if not protected and (not oldest or thread.updated<session.threads[session.order[oldest]].updated) then oldest=i end
+        end
+        -- A lower retention setting must not erase drafts already being edited.
+        -- Temporary protected overflow is bounded by the previous inbox limit.
+        if not oldest then break end
         local drop=table.remove(session.order,oldest); session.threads[drop]=nil; session.deferred[drop]=nil; removeQueued(session,drop)
         if session.current and session.current.key==drop then C.Advance(session) end
+        if drop==key then return {classification="ignored",reason="Inbox full; unsent replies were kept",alert=false} end
     end
     if (r.alert or r.deferred) and not r.repeated and t.status~="Dismissed" then
         if r.classification=="strong" and session.combat and session.db.quietCombat then session.deferred[key]=true

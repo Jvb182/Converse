@@ -4,7 +4,7 @@ Converse makes conversations easy to notice, follow, and act on through a clean,
 
 ## Release experience
 
-The default mode works immediately for incoming whispers, exact character-name mentions, and raid warnings. A compact inbox groups session messages by person; selecting a person shows incoming and outgoing messages and the original public request when present. A reply action opens the game's normal editable whisper composer with the exact recipient, including realm. No automated messages, price promises, or claim about available cooldowns.
+The default mode works immediately for incoming whispers, exact character-name mentions, and raid warnings. A compact inbox groups session messages by person; selecting a person shows incoming and outgoing messages and the original public request when present. A reply action opens Converse's inline editor with the exact recipient, including realm or stable Battle.net identity. The player explicitly sends each message. No automated messages, price promises, or claim about available cooldowns.
 
 One focus card surfaces the next important message beside the character. It has a readable category, sender, age, headline, original text, and Reply / Open conversation / Dismiss actions. Hover pauses expiry. Important messages may preempt lower priority cards without losing the interrupted work. Routine public chat stays in its normal frames. Converse owns its frames and never changes normal chat visibility.
 
@@ -64,7 +64,7 @@ The player's feedback is that the last setup page looks like a form without expl
 - Step 4 states the purpose before its controls: see which messages Converse notices and what to do next. It must be understandable without knowing terms such as classification, intent matching, or event type.
 - Offer clearly named sample scenarios: a direct whisper, a mention of your character, and an optional service request. A direct whisper works with services off; no walkthrough step requires profession configuration.
 - One example action produces an immediate plain-language outcome and a visibly labeled sample card. Explain why it appears or stays quiet. Distinguish a card from a quiet inbox entry and Possible Leads.
-- Explain the next real-world action: Reply opens an editable game whisper; only the player sends it. The original conversation/request remains available in the inbox.
+- Explain the next real-world action: Reply opens an editable message inside Converse; only the player sends it. The original conversation/request remains available in the inbox.
 - Samples must never send chat, create live inbox threads, mark a lead replied, play attention sounds, or change service availability. Do not silently enable optional matching to make a demo succeed.
 - Next/Back/Finish/Skip remain reachable and work without running an example. Back/forward must not duplicate sample cards or rerun actions. Completing or skipping removes preview state and does not conceal an existing live conversation.
 - The setup state survives reload appropriately; completion stays completed and replay remains available. The detailed editable tester belongs behind a clear Settings link rather than dominating first-run learning.
@@ -91,3 +91,35 @@ Each entry has editable names, aliases, request/action words, reply draft, enabl
 Choose **service** for crafting/hiring requests, **goods** for finished items/materials, or **both** for either. Gathering templates start in goods mode; specific resource aliases such as `thorium ore` prevent a broad `ore` entry from catching unwanted resources. Goods mode intentionally makes `WTB Thorium Ore` a buyer lead. A blank custom alias cannot match anything until configured. Price questions and contradictory buyer/seller language stay Possible in every mode; seller advertisements never create buyer alerts.
 
 Templates default to a neutral editable reply (`Hey! Saw your request. Still looking for help?`) and do not promise price, materials, location, or availability. Manual availability controls interruptions. The matcher ranks confidence before alias specificity across all enabled entries, so an ambiguous earlier template cannot hide a clear later recipe match. The returned result still identifies exactly one service and explains its decision. `tests/professions.lua` exercises the actual catalog and matcher under Lua 5.1, including all fourteen professions, matching modes, safe cloning, saved-ID collision avoidance, editable narrowing, disabled entries, existing Arcanite behavior, and overlapping templates.
+
+## Follow-up: reply inside Converse
+
+The player explicitly authorizes sending a message from Converse through its own reply editor. This replaces the earlier game-composer-only interaction. A real Send action is permitted when the player chooses it; automated replies and test/demo sends remain excluded. Converse should keep the conversation readable while composing, with a clearly identified recipient and understandable sending state.
+
+### Recipient and draft safety
+
+- Every composer shows the exact recipient. Character messages retain realm-qualified identity; Battle.net messages use the stable account identity supplied by the runtime, not a display-name guess. Character and Battle.net routes cannot be interchanged merely because display names match.
+- Bind an editor to one conversation identity while it is shown. A new focus card, selected row, incoming whisper, refresh, settings change, or reordering of the inbox cannot silently retarget text the player is typing. Capture the recipient and message together when the user sends.
+- Keep unsent drafts per conversation in session state. Switching conversations/settings and returning restores the correct draft. A refresh must not erase text or steal keyboard focus. Reload/login discards drafts with other session history; no private draft text enters SavedVariables, logs, repository, or package.
+- In a focus card, make the recipient visible even when another conversation arrives. Either retain the editor's bound conversation until it is dismissed/sent, or keep an explicit separately labeled reply area. Never update the recipient under an active cursor without a deliberate user selection.
+- Preview/setup/tester cards contain no active Send action. Their example text cannot fall through to a live selected conversation or friend. Offline tests must replace every chat-send API with a mock and assert exact calls; no test sends to actual friends.
+
+### Send and acknowledgement states
+
+- Only an explicit Send action (or clearly documented keyboard action) sends. Explain Enter versus newline behavior beside the editor if multiline input is supported. Escape dismisses or unfocuses safely without sending; empty/whitespace-only messages cannot send.
+- Show sending feedback without pretending the server has accepted delivery. Calling an API successfully is not an outgoing-message event. New/Replied changes only on an observed real outgoing whisper; the normal event path appends the authoritative message to history without duplicates.
+- Retain the pending recipient/message snapshot until matching acknowledgement, error, or bounded timeout. An unrelated outgoing message, incoming reply, or differently routed recipient cannot acknowledge it. Prevent rapid double-click/Enter from sending the same pending snapshot twice.
+- If the player edits or starts another message while one is pending, acknowledgment must clear only the sent snapshot; it must not erase newer text. Switching away and back preserves the relevant pending indicator and current draft.
+- Failure, unsupported route, unavailable API, offline recipient, or timeout produces readable feedback with the intended recipient and keeps unsent text recoverable. Do not silently claim success, automatically retry, or send via a guessed alternate route. A manual retry is explicit and should explain that a timed-out send may still have arrived.
+- Prefer user-facing wording such as Sending, Sent, Could not send, or No confirmation yet. Technical details belong in diagnostics, with private message bodies excluded.
+
+### Meaningful regression checks
+
+Exercise actual composer and event-handling functions: thread switching preserves independent drafts; incoming events do not retarget or erase an active draft; settings refresh retains editor identity; a pending send to A cannot be acknowledged by B; same-display-name accounts remain distinct; character realm identities are preserved; API exception and timeout retain text; double sends are blocked; a newer draft survives acknowledgment; actual outgoing events update Replied and append exactly once; preview/tester/setup invoke zero sends. Verify that a completed session reload contains no draft or message history in persisted preferences.
+
+In-game confirmation remains necessary for API support, Battle.net event argument interpretation, acknowledgement/error delivery, keyboard behavior, and focus handling. Offline mock success does not establish those behaviors on the installed client.
+
+
+The chosen layout pins one reply editor below the inbox conversation. Focus-card Reply explicitly opens that person's inbox conversation and focuses this editor; it does not place an editor on the expiring card. New incoming cards, card expiry, and warning preemption must not select a different inbox person. When the player deliberately switches from A to B, save A's text before binding B and restore each draft when returning. Refreshing the same selected thread updates the transcript without resetting the editor text or cursor.
+
+Inline-reply product review verified the inbox-pinned implementation and independently ran all offline suites successfully. Concrete review feedback led to transcript scroll preservation/conditional bottom-follow, protection of drafted/pending threads from ordinary inbox eviction, and an authoritative synchronous outgoing acknowledgement overriding a later API error result. Draft bindings retain the selected person across incoming events and settings; sample guards prevent dispatch. These observations are code/mock verification, not a claim that real game sends, Battle.net acknowledgement routing, or keyboard handling have been observed in game.

@@ -63,4 +63,19 @@ for i=1,80 do local ce=event("B"..i.."-Home","WTB Arcanite xmute"); ce.combat=tr
 local deferredCount=0; for _ in pairs(combatBound.deferred) do deferredCount=deferredCount+1 end
 eq(deferredCount,20,"combat deferred map bounded to retained threads")
 C.Dismiss(combatBound,"b80-home"); eq(combatBound.deferred["b80-home"],nil,"dismissed request removed from summary")
+local protected=C.NewSession(C.Preferences({inboxLimit=20}),"Warlock-Home")
+C.Process(protected,event("Draft-Home","hello","CHAT_MSG_WHISPER")); protected.threads["draft-home"].draft="Keep this unsent reply"
+for i=1,70 do C.Process(protected,event("Flood"..i.."-Home","hello","CHAT_MSG_WHISPER")) end
+eq(protected.threads["draft-home"].draft,"Keep this unsent reply","bounded inbox preserves actively drafted conversation")
+eq(#protected.order,20,"draft protection keeps inbox bounded")
+for _,thread in pairs(protected.threads) do thread.draft="unsent" end
+local dropped=C.Process(protected,event("OneMore-Home","hello","CHAT_MSG_WHISPER"))
+eq(dropped.classification,"ignored","new message yields when all retained conversations have drafts")
+eq(protected.threads["onemore-home"],nil,"overflow creates no orphan thread")
+local orphan=false; for _,item in ipairs(protected.queue) do if not protected.threads[item.key] then orphan=true end end
+eq(orphan,false,"overflow creates no queued alert without a thread")
+protected.db.inboxLimit=5
+C.Process(protected,event("Draft-Home","Another line","CHAT_MSG_WHISPER"))
+eq(#protected.order,20,"lowering capacity does not erase existing protected drafts")
+eq(protected.threads["draft-home"].draft,"unsent","protected draft survives lower retention setting")
 print("PASS: "..n.." matcher and event-engine checks (Lua ".._VERSION..")")

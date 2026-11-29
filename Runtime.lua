@@ -14,36 +14,6 @@ local function canonical(sender)
     return sender
 end
 C.CanonicalSender=canonical
-function C.OpenWhisper(sender,draft,target)
-    -- Opening a composer is deliberately not a session transition. Only the
-    -- server's outgoing-whisper event marks a thread Replied.
-    if type(sender)~="string" or sender=="" or sender:find("[/|%c]") then log("Cannot open a whisper for that sender."); return false end
-    draft=tostring(draft or ""):gsub("[\r\n]"," ")
-    if target and target.transport=="bnet" then
-        local sendTell=ChatFrameUtil and ChatFrameUtil.SendBNetTell or ChatFrame_SendBNetTell
-        if sendTell then
-            local ok=pcall(sendTell,sender)
-            local getBox=ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
-            local box=ok and getBox and getBox()
-            if box then box:SetText(draft); box:SetFocus(); return true end
-        end
-        log("Battle.net reply box unavailable. Use the game's Reply key for this conversation."); return false
-    end
-    -- Never parse a multi-word name as a slash-command recipient.
-    if sender:find("%s") then log("Use the game's Reply key for this recipient."); return false end
-    local command="/w "..sender.." "..draft
-    local opener=ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
-    if opener then
-        local ok=pcall(opener,command)
-        if ok then return true end
-    end
-    if ChatFrame_SendTell then
-        local ok=pcall(ChatFrame_SendTell,sender)
-        local box=ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-        if ok and box then box:SetText(draft); box:SetFocus(); return true end
-    end
-    log("The whisper composer is unavailable. Use /w "..sender.." manually."); return false
-end
 function C.Diagnostics()
     local counts=C.receivedCounts or {}
     log("Version "..C.VERSION.." | capture "..(C.db.enabled and "on" or "paused").." | "..#C.session.order.." conversations since reload")
@@ -118,6 +88,12 @@ function C.HandleEvent(event,...)
         return
     end
     if not C.session then return end
+    if event=="CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE" then
+        local id=tonumber((select(13,...)))
+        local thread=id and C.session.threads["bn:"..id]
+        if thread and thread.pendingReply then C.FailReply(thread,"This Battle.net contact is offline. Your draft is kept."); C.RefreshComposer() end
+        return
+    end
     if event=="PLAYER_REGEN_DISABLED" then C.SetCombat(C.session,true,GetTime()); C.RefreshFocus(); return end
     if event=="PLAYER_REGEN_ENABLED" then C.SetCombat(C.session,false,GetTime()); C.RefreshFocus(); if C.pendingSetup then C.ShowSetup(C.db.setupStep) end; return end
     if event=="PLAYER_ENTERING_WORLD" then
@@ -141,6 +117,7 @@ local events=CreateFrame("Frame"); C.eventFrame=events
 -- Exactly one subscriber; never install a filter on each Blizzard chat window.
 events:RegisterEvent("ADDON_LOADED"); events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_DISABLED"); events:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(events.RegisterEvent,events,"CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE")
 for event in pairs(groups) do
     local ok=pcall(events.RegisterEvent,events,event)
     if not ok then C.unsupportedEvents=C.unsupportedEvents or {}; C.unsupportedEvents[#C.unsupportedEvents+1]=event end

@@ -1,4 +1,4 @@
-# Converse 0.2.1 verification
+# Converse 0.3.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,15 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **496 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 156 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 153 appearance checks, and 26 whisper-transport checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **599 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 174 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 153 appearance checks, 26 whisper-transport checks, and 78 direct-composer checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.3.0 replies inside Converse
+
+The owner requested the full conversation in Converse. A pinned inbox editor now binds drafts to the selected thread, shows its recipient, and dispatches only after explicit Send/Enter input. Focus-card Reply opens that editor; normal chat composers are never opened. Enter-to-send is configurable; Shift+Enter inserts a draft line break. Drafts remain session-only.
+
+Tests cover exact character-realm/Battle.net-ID routing through modern and legacy APIs; literal slash text; invalid recipients/lengths; explicit dispatch only; pending duplicate protection; synchronous outgoing acknowledgement; newer text preserved after acknowledgement; API/offline/timeout failures; paused-state and sample guards; settings/thread/incoming draft safety; transcript scrolling; and protection of drafts when inbox retention shrinks or fills. No automated test sends real chat.
+
+Live smoke test: reload when ready, receive a real whisper, click Reply on its card, type and edit in Converse, switch threads and back, then manually press Send. Verify one outgoing line joins that thread, the acknowledged draft clears, and no normal chat box opens. Repeat for character and Battle.net transport, Enter/Shift+Enter, and an offline contact. Sending has offline coverage; this version's live outgoing behavior has not been independently observed.
 
 ## 0.2.1 Battle.net whisper correction
 
