@@ -1,4 +1,4 @@
-# Converse 0.3.0 verification
+# Converse 0.4.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,17 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **599 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 174 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 153 appearance checks, 26 whisper-transport checks, and 78 direct-composer checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **893 checks passed under Lua 5.1**: 55 matcher/event-engine checks, 262 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 258 appearance checks, 26 whisper-transport checks, 105 direct-composer checks, and 74 persistent-history checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.4.0 permanent local history and redesigned presentation
+
+Conversations and drafts now persist per character until confirmed Clear History. No age or count limit deletes archived data; visible page sizes bound UI rendering. The archive uses independent allowlisted snapshots, durable wall-clock timestamps, an incremental draft-write path, no saved queue/timer state, and no automatic resend after reload. Unknown future archive formats are kept read-only. Clear wipes live/saved history and drafts while preserving preferences/offers, and guards against stale UI writes or delayed cleared send confirmations.
+
+Battle.net native IDs are treated as current routes rather than durable identities. BattleTags key durable accounts; contacts without one use isolated session identities. Every restored route starts unverified. Explicit replies resolve the current native friend-list ID by exact BattleTag, or wait for fresh verified contact information. Reused IDs and identical display names cannot redirect a saved draft. Disconnect/reconnect invalidates old route confirmations.
+
+The native UI now includes Glass, Minimal, and Spotlight notification layouts; Messenger bubbles and Clean rows panel layouts; richer people rows; semantic layered surfaces; flat header actions; contrast-aware primary actions; and a pinned editor. Isolated full-panel and popup previews never mutate history or send. Tests cover minimum-width popup actions, large-font row geometry, Spotlight sender reflow, avatar icon layering, preview exit and isolation, theme contrast, real widget callbacks, responsive scales, complete history across simulated reload, bounded paging without pruning, confirmation/cancel/clear/reload behavior, and retained drafts.
+
+Visual review caught and corrected overlapping badges, long sender names, metadata baselines, and service-icon frame ordering. This version still needs an in-game visual/persistence smoke test: reload when ready, use Appearance → Apply modern default look, preview each popup/panel layout, receive and manually reply to a real message, leave an unsent draft, reload/relog, verify all history/drafts, then test confirmed Clear History. No real chat or saved player archive is included in tests or the repository.
 
 ## 0.3.0 replies inside Converse
 

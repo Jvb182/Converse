@@ -7,6 +7,42 @@ function C.NormalizeReplyText(text)
     return (text:gsub("[%c]"," "):gsub("%s+"," "):gsub("^%s+",""):gsub("%s+$",""))
 end
 local function currentTime() return GetTime and GetTime() or 0 end
+local function validAccountID(value)
+    local id=tonumber(value)
+    if id and id==id and id>0 and id<math.huge and id==math.floor(id) then return id end
+end
+-- Resolve only through a current native friend-list identity. A historical
+-- numeric ID or a matching friendly display name is never a lookup authority.
+-- Third result says whether native resolution was available/attempted.
+function C.ResolveBattleNetRoute(thread)
+    if type(thread)~="table" or type(thread.battleTag)~="string" or thread.battleTag=="" then
+        return false,"This archived contact cannot be verified. Open their current live conversation to reply; your draft is kept.",false
+    end
+    local countFriends=BNGetNumFriends
+    local getFriend=C_BattleNet and C_BattleNet.GetFriendAccountInfo
+    if type(countFriends)~="function" or type(getFriend)~="function" then
+        return false,"Wait for a new message from this contact to confirm their current Battle.net route.",false
+    end
+    local ok,count=pcall(countFriends)
+    count=ok and tonumber(count) or nil
+    if not count or count~=count or count<0 or count>10000 or count~=math.floor(count) then
+        thread.routeNeedsConfirmation=true
+        return false,"The current Battle.net friend list is unavailable. Your draft is kept; try again shortly.",true
+    end
+    local wanted=thread.battleTag:lower()
+    for index=1,count do
+        local success,info=pcall(getFriend,index)
+        if success and type(info)=="table" and type(info.battleTag)=="string" and info.battleTag~="" and info.battleTag:lower()==wanted then
+            local id=validAccountID(info.bnetAccountID)
+            if id then
+                thread.bnetAccountID=id; thread.routeNeedsConfirmation=false
+                return true,nil,true
+            end
+        end
+    end
+    thread.routeNeedsConfirmation=true
+    return false,"This Battle.net contact could not be matched in your current friend list. Your draft is kept; wait for their next message or try again when they are available.",true
+end
 function C.FailReply(thread,reason)
     if type(thread)~="table" then return false,reason or "Choose a conversation first." end
     local pending=thread.pendingReply
@@ -53,8 +89,18 @@ function C.SendReply(thread,text)
     local transport=thread.transport=="bnet" and "bnet" or "character"
     local target,send
     if transport=="bnet" then
-        target=tonumber(thread.bnetAccountID)
-        if not target or target~=target or target<=0 or target>=math.huge or target~=math.floor(target) then
+        local hasTag=type(thread.battleTag)=="string" and thread.battleTag~=""
+        if hasTag then
+            -- Repeat verified identity resolution on every explicit send when
+            -- available; reconnecting can change native numeric IDs mid-login.
+            local resolved,reason,available=C.ResolveBattleNetRoute(thread)
+            if not resolved and (available or thread.routeNeedsConfirmation) then return C.FailReply(thread,reason) end
+        end
+        if thread.routeNeedsConfirmation then
+            return C.FailReply(thread,hasTag and "Wait for a new message from this contact to confirm their current Battle.net route." or "This archived contact cannot be verified. Open their current live conversation to reply; your draft is kept.")
+        end
+        target=validAccountID(thread.bnetAccountID)
+        if not target then
             return C.FailReply(thread,"This Battle.net conversation has no valid account ID. Wait for another message before replying.")
         end
         send=C_BattleNet and C_BattleNet.SendWhisper

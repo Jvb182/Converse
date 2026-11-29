@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.3.0"
+C.VERSION = "0.4.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -12,7 +12,7 @@ C.defaults = {
     channels={say=true,yell=true,party=true,raid=true,guild=true,officer=true,instance=true,channel=true},
     serviceChannels="trade", nameAliases="", availability="available", inboxLimit=100, messageLimit=30,
     scale=1, width=380, fontSize=14, opacity=0.96, duration=12, locked=false, x=290,y=30,
-    theme="Charcoal", fontFace="Friz Quadrata", fontOutline="None", fontShadow=true,
+    theme="Charcoal", popupStyle="Glass", panelStyle="Messenger", fontFace="Friz Quadrata", fontOutline="None", fontShadow=true,
     baseFontSize=13, smallFontSize=11, titleFontSize=20, focusFontSize=14, lineSpacing=3,
     panelOpacity=0.98, inboxScale=1, settingsScale=1, density="Comfortable", borderWidth=1,
     useCustomColors=false, customBackground={0.045,0.06,0.08}, customText={0.9,0.94,0.96},
@@ -29,7 +29,7 @@ function C.Preferences(saved)
     for k,v in pairs(C.defaults.channels) do if out.channels[k]==nil then out.channels[k]=v end end
     local limits={scale={0.65,1.6},width={300,520},fontSize={11,22},opacity={0.5,1},duration={4,60},inboxLimit={20,200},messageLimit={10,100},baseFontSize={11,18},smallFontSize={10,16},titleFontSize={16,26},focusFontSize={11,20},lineSpacing={0,10},panelOpacity={0.55,1},inboxScale={0.7,1.5},settingsScale={0.7,1.5},borderWidth={0,3}}
     for k,range in pairs(limits) do local number=tonumber(out[k]); if not number or number~=number then number=C.defaults[k] end; out[k]=math.max(range[1],math.min(range[2],number)) end
-    local choices={theme={"Charcoal","Midnight","Light","Parchment","High contrast"},fontFace={"Friz Quadrata","Arial Narrow","Morpheus","Skurri"},fontOutline={"None","Outline","Thick outline"},density={"Comfortable","Compact"},accent={"teal","blue","gold","purple"}}
+    local choices={theme={"Charcoal","Midnight","Light","Parchment","High contrast"},popupStyle={"Glass","Minimal","Spotlight"},panelStyle={"Messenger","Clean rows"},fontFace={"Friz Quadrata","Arial Narrow","Morpheus","Skurri"},fontOutline={"None","Outline","Thick outline"},density={"Comfortable","Compact"},accent={"teal","blue","gold","purple"}}
     for k,values in pairs(choices) do local valid=false; for _,value in ipairs(values) do if out[k]==value then valid=true end end; if not valid then out[k]=C.defaults[k] end end
     for _,k in ipairs({"customBackground","customText","customBorder","customAccent"}) do
         if type(out[k])~="table" then out[k]=copy(C.defaults[k]) end
@@ -106,6 +106,7 @@ function C.Dismiss(session,key)
     if session.threads[key] then session.threads[key].status="Dismissed"; session.threads[key].unread=0 end
     session.deferred[key]=nil
     removeQueued(session,key); if session.current and session.current.key==key then C.Advance(session) end
+    if session.historyStore and session.threads[key] and C.SaveHistoryThread then C.SaveHistoryThread(session,session.threads[key]) end
 end
 function C.Reconcile(session)
     local db=session.db
@@ -146,6 +147,11 @@ function C.Process(session,e)
     local bnet=e.transport=="bnet" or e.event=="CHAT_MSG_BN_WHISPER" or e.event=="CHAT_MSG_BN_WHISPER_INFORM"
     local key=e.senderKey or (bnet and (e.bnetAccountID and "bn:"..tostring(e.bnetAccountID) or "bn:name:"..C.Identity(e.sender)) or C.Identity(e.sender))
     if key=="" then return r end
+    local cleared=session.clearedReplyTargets and session.clearedReplyTargets[key]
+    if cleared and r.classification=="outgoing" and (not session.threads[key] or not session.threads[key].pendingReply) then
+        if (C.Now and C.Now() or now)<=cleared then return {classification="ignored",alert=false,reason="Confirmation for a reply cleared from history"} end
+        session.clearedReplyTargets[key]=nil
+    end
     local stamp=e.lineID and e.lineID~=0 and (e.event..":"..key..":"..tostring(e.lineID)) or nil
     if stamp and session.seen[stamp] then return {classification="duplicate",alert=false,reason="Already received this chat line"} end
     if stamp then
@@ -158,6 +164,8 @@ function C.Process(session,e)
     end
     t.transport=bnet and "bnet" or e.transport or "character"
     t.bnetAccountID=e.bnetAccountID or t.bnetAccountID
+    t.battleTag=e.battleTag or t.battleTag
+    if e.routeConfirmed~=nil then t.routeNeedsConfirmation=not e.routeConfirmed end
     if e.sender and e.sender~="" then t.sender=e.sender end
     t.updated=now; t.last=e.text; t.kind=r.classification
     if r.classification=="strong" or r.classification=="possible" then
@@ -171,9 +179,9 @@ function C.Process(session,e)
         else t.unread=t.unread+1; if t.status=="Dismissed" or t.status=="Possible Leads" then t.status="New" end end
         t.messages[#t.messages+1]={text=e.text,time=now,outgoing=r.classification=="outgoing",kind=r.classification}
         if r.classification=="outgoing" and C.AcknowledgeReply then C.AcknowledgeReply(t,e.text) end
-        while #t.messages>session.db.messageLimit do table.remove(t.messages,1) end
+        if not session.historyStore then while #t.messages>session.db.messageLimit do table.remove(t.messages,1) end end
     end
-    while #session.order>session.db.inboxLimit do
+    while not session.historyStore and #session.order>session.db.inboxLimit do
         local oldest
         for i,candidate in ipairs(session.order) do
             local thread=session.threads[candidate]
@@ -194,5 +202,6 @@ function C.Process(session,e)
             C.Enqueue(session,{key=key,sender=e.sender,text=e.text,kind=r.classification,priority=r.priority or 1,serial=session.serial,time=now,reason=r.reason,service=r.service,transport=t.transport,bnetAccountID=t.bnetAccountID})
         end
     end
+    if session.historyStore and C.SaveHistoryThread then C.SaveHistoryThread(session,t) end
     return r,t
 end

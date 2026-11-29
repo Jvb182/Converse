@@ -22,7 +22,7 @@ One Focus card shows the important message, its sender and category, and actions
 
 **Reply stays inside Converse.** Select a conversation or click Reply on its card, then type in the editor below the messages. The recipient is shown above the editor. Press **Send** or **Enter** to send; Shift+Enter adds a draft line break. You can turn Enter-to-send off in Conversations (Send or Ctrl+Enter still works). Line breaks are sent as spaces in one whisper.
 
-Drafts are kept separately per conversation while the add-on is running. Switching people, opening settings, or receiving another alert never changes the recipient of your current draft. Both character and Battle.net replies use their exact native target, without opening the normal WoW chat box.
+Drafts are kept separately per conversation across reloads and logins. Switching people, opening settings, or receiving another alert never changes the recipient of your current draft. Both character and Battle.net replies use their verified native target, without opening the normal WoW chat box. Saved BattleTag conversations resolve the contact's current friend-list route before sending; uncertain old routes stay readable without guessing a recipient.
 
 **You decide when to send.** Opening a draft does not mark a request Replied. The real outgoing event updates the thread and clears only the acknowledged draft; text typed afterward is kept. While waiting, duplicate sends are blocked. API errors, offline Battle.net contacts, and a ten-second confirmation timeout show a reason and keep the draft for manual retry. There are no automatic advertisements, retries, or sample messages sent to players.
 
@@ -50,11 +50,21 @@ Availability is manual in this release. Setup ends with friendly, one-click whis
 
 Appearance includes five full themes (Charcoal, Midnight, Light, Parchment, High contrast), four game fonts, and independent sizes for interface controls, messages, card text, titles, and secondary text. Tune outlines, shadows, line spacing, comfortable/compact density, borders, window/card opacity, and separate inbox/settings/card scales. Customize background, text, border, and accent colors with the native picker or return to theme colors. Larger card text reflows its frame and actions.
 
-Attention, services, conversation retention, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
+Choose **Glass**, **Minimal**, or **Spotlight** for the notification popup, independently of its color theme. The full panel offers **Messenger** with incoming/outgoing message bubbles or **Clean rows** for a quieter transcript. People rows include an initial tile, message preview, saved draft indicator, age, and unread count. Header actions are flat; primary reply actions use the selected accent. Panels fit their scale to the available screen.
 
-**Privacy:** conversation and public-message history, unsent drafts, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
+For a complete starting look, choose **Appearance → Apply modern default look**, then **Preview my chat panel** or **Preview my notification popup**. Both previews use invented sample conversations; they never send messages or change saved history. Use **My chats** to leave the full-panel preview.
 
-If a message is missing, `/converse diagnostics` reports event subscriptions, received-event counts, capture state, the game's last whisper transport, and error status locally. It does not print sender names or message contents and requires no custom-script permission. Messages already in normal-chat scrollback before reload are not imported into Converse.
+Attention, services, visible page sizes, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
+
+## Saved history
+
+Captured conversations, original requests, status, and unsent drafts are saved **locally per character until you clear them**, with no automatic expiry or message-count pruning. Search people and use the older/newer page controls to browse the archive. Conversations per page and Messages per page only limit what is drawn; they do not delete older history.
+
+Use **Settings → Conversations → Clear history** to remove the saved archive, live conversations, and drafts for this character. Confirm **Delete conversations and drafts**, or Cancel. Settings, offers, and appearance are kept. Cleared history stays empty after reload; new messages can begin new conversations normally.
+
+WoW writes the per-character `ConverseHistoryDB` SavedVariable on normal logout/reload. Preferences and configured services remain in the separate `ConverseDB`. Pending send timers and alert queues are not restored, and saved drafts never send themselves. Older chat from before this feature was installed is not imported. Development fixtures contain invented messages, never captured account chat.
+
+If a message is missing, `/converse diagnostics` reports event subscriptions, received-event counts, capture state, the game's last whisper transport, and error status locally. It does not print sender names or message contents and requires no custom-script permission. Normal-chat scrollback is not imported into Converse.
 
 ## Development
 
@@ -82,4 +92,4 @@ The installed Forever HUDHush and Taskboard manifests both declare interface **1
 
 Offline tests and UI mocks cannot prove live server delivery, protected API behavior, sound, or visual fit. No in-game result is claimed until observed. See [verification](docs/VERIFICATION.md) for the release's exact checks and outstanding in-game smoke test, [design](docs/DESIGN.md) for the UI decisions, and [product scope](docs/PRODUCT.md) for acceptance criteria.
 
-This is an initial local testing release. Automatic profession/cooldown detection, a full public-channel replacement, persistent chat archives, and CurseForge publication are outside this release.
+This is a local testing release. Automatic profession/cooldown detection, a full public-channel replacement, and CurseForge publication are outside this release.

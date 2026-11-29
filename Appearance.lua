@@ -1,5 +1,5 @@
 local _, C = ...
-C.AppearanceKeys={"theme","fontFace","fontOutline","fontShadow","baseFontSize","smallFontSize","titleFontSize","focusFontSize","fontSize","lineSpacing","panelOpacity","opacity","scale","inboxScale","settingsScale","density","borderWidth","useCustomColors","customBackground","customText","customBorder","customAccent","accent","width","duration","locked","showOriginal","pauseHover"}
+C.AppearanceKeys={"popupStyle","panelStyle","theme","fontFace","fontOutline","fontShadow","baseFontSize","smallFontSize","titleFontSize","focusFontSize","fontSize","lineSpacing","panelOpacity","opacity","scale","inboxScale","settingsScale","density","borderWidth","useCustomColors","customBackground","customText","customBorder","customAccent","accent","width","duration","locked","showOriginal","pauseHover"}
 local function refreshStyle()
     local body=C.settings and C.settings.body
     local scroll=body and body.scroller:GetVerticalScroll() or 0
@@ -26,7 +26,25 @@ function C.ResetAppearance()
 end
 function C.AppearanceSettings(body,W)
     W.label(body,"Your style, everywhere")
-    W.label(body,"Choose a theme and font, then tune the details below. Changes apply immediately to your card, inbox, and settings. Click a choice to try the next option.",true)
+    W.rowButton(body,"Apply modern default look",function()
+        local look={theme="Charcoal",fontFace="Arial Narrow",fontOutline="None",popupStyle="Glass",panelStyle="Messenger",baseFontSize=13,smallFontSize=11,titleFontSize=22,focusFontSize=14,fontSize=14,density="Comfortable",useCustomColors=false,borderWidth=1,panelOpacity=0.98,opacity=0.96}
+        for key,value in pairs(look) do C.db[key]=value end
+        C.ApplyAppearance(); if C.RefreshFocus then C.RefreshFocus() end
+        if C.RenderSettings then C.RenderSettings("Appearance") end
+        if C.PreviewChatPanel then C.PreviewChatPanel() end
+    end)
+    W.label(body,"Choose the shape of your conversations, then their colors and typography. Your notification popup and full chat panel have separate layouts. Click a choice to try the next option.",true)
+    W.label(body,"Layouts")
+    W.choice(body,"Notification popup","popupStyle",C.PopupStyles)
+    W.label(body,"Glass: layered slate. Minimal: quieter, compact framing. Spotlight: a bolder accent for the conversation in focus.",true)
+    W.rowButton(body,"Preview my notification popup",C.Preview)
+    W.choice(body,"Full chat panel","panelStyle",C.PanelStyles)
+    W.label(body,"Messenger separates incoming and outgoing messages into bubbles. Clean rows gives you a simpler transcript.",true)
+    W.rowButton(body,"Preview my chat panel",function()
+        if C.PreviewChatPanel then C.PreviewChatPanel()
+        elseif C.inbox then C.inbox:Show(); if C.RefreshInbox then C.RefreshInbox() end end
+    end)
+    W.label(body,"Colors and font")
     W.choice(body,"Theme","theme",C.ThemeNames)
     W.choice(body,"Font family","fontFace",C.FontNames)
     W.choice(body,"Conversation accent","accent",{"teal","blue","gold","purple"})

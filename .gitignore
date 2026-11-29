@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 *.log
 *.zip
+SavedVariables/
+WTF/
+*.lua.bak

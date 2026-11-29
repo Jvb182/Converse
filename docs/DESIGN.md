@@ -2,11 +2,11 @@
 
 ## 0.3.0 conversation editor
 
-Replies now stay inside Converse, superseding the earlier normal-composer design below. A bordered editor is pinned beneath the selected conversation with a fixed recipient label, Send action, pending/error status, and configurable Enter-to-send. Focus-card Reply opens and focuses it. Incoming alerts never select another recipient. Each thread keeps its unsent draft for the current session; thread/settings changes and refreshed messages do not overwrite it.
+Replies stay inside Converse. An editor is pinned beneath the selected conversation with a fixed recipient label, Send action, pending/error status, and configurable Enter-to-send. Focus-card Reply opens and focuses it. Incoming alerts never select another recipient. Each thread's unsent draft is saved locally per character; thread/settings changes, incoming messages, and reloads do not overwrite it.
 
-Only native outgoing events add sent history and mark Replied. Duplicate dispatch is blocked while awaiting acknowledgement; failed or unconfirmed sends retain the draft and require manual retry. The transcript follows new messages when already at the bottom and preserves the reader's position when scrolled back. Inbox retention protects drafted/pending threads, including when its limit is lowered.
+Only native outgoing events add sent history and mark Replied. Duplicate dispatch is blocked while awaiting acknowledgement; failed or unconfirmed sends retain the draft and require manual retry. The transcript follows new messages when already at the bottom and preserves the reader's position when scrolled back. Page-size controls never delete archived messages or drafts.
 
-Converse is a clean, customizable way to notice and follow conversations without watching every line of chat. Service matching is an optional way to begin a conversation. The product name is **Converse**, without a branding suffix.
+Converse is a clean, customizable way to notice and follow conversations without watching every line of chat. Service matching is an optional way to begin a conversation. The product name is **Converse**, without a branding suffix. The current approved scope includes an editor inside Converse and a local per-character archive; the original session-only/normal-composer first-release assumptions have been superseded.
 
 ## Main surfaces
 
@@ -17,13 +17,13 @@ Converse is a clean, customizable way to notice and follow conversations without
 
 ## Conversation inbox
 
-Default window target: 780 x 490 logical pixels, minimum 640 x 400. Left list target: 220 pixels. Header contains Converse, unread count, Settings, and Close; avoid a second layer of toolbars. Filters are All, New, Replied, Possible, and Dismissed. Empty state: “Your conversations will appear here. Whispers, mentions, and optional service requests stay together by person.” Include a Test a message action.
+The current window is 900 x 660 logical pixels, including its pinned composer. The people canvas is 252 pixels wide. Header contains Converse, unread count, Settings, and Close; avoid a second layer of toolbars. Filters are All, New, Replied, Possible, and Dismissed. Empty state: “Your conversations will appear here. Whispers, mentions, and optional service requests stay together by person.” Include a Preview conversation action.
 
 Each list row has sender, unread marker, last activity age, a short latest message, and a text status. Group by full player identity, preserving realm. Repeated service ads update their existing request; never merge distinct buyers. A person can have several requests inside their single conversation. Their incoming reply must not erase the source request. The thread includes the original request as a labeled context block, then incoming/outgoing messages in chronological order. Direction and author are visible in text, not only color.
 
-Whisper opens the supported normal game composer addressed to that full identity, with an editable draft. Clearly communicate that sending is the player's next action. Opening or cancelling the composer leaves a New lead New; observing the actual outgoing whisper marks it Replied. Incoming messages add unread activity and can alert according to Attention. Dismiss acts on the selected request/conversation and remains recoverable using the Dismissed filter for the session.
+Reply selects that full identity and opens the pinned editor inside Converse, with an editable draft. Sending requires the player's explicit Send or configured keyboard action. Opening/cancelling an editor leaves a New lead New; observing the actual outgoing confirmation marks it Replied. Pending sends retain a recovery draft and must never resend automatically after reload. Incoming messages add unread activity and can alert according to Attention. Dismiss acts on the selected request/conversation and remains recoverable using the Dismissed filter.
 
-Bound the session inbox (default 100 people, configurable 25–250) and each thread (default 50 messages). Evict oldest dismissed/read activity before active unread work where possible. Explain that reload clears conversation history, while settings and services persist. Do not log message contents to saved variables.
+Save all conversations and drafts locally per character until manual Clear. There is no expiry or count-based archive pruning. People and message count preferences control visible page sizes only; show Older/Newer or equivalent navigation without implying older messages were deleted. The confirmed Clear action deletes archive, live conversations, drafts, and queued cards while preserving preferences and offers. New chat observed by Converse can be saved; historical chat from before installation is not imported.
 
 ## Focus card
 
@@ -39,11 +39,11 @@ Settings save immediately with a visible “Changes save automatically” footer
 
 | Category | Main decisions | Advanced controls |
 |---|---|---|
-| Conversations | Enable Converse; track whispers (on); character-name mentions (on); inbox limit; minimap button (on) | Thread limit; conversation reply draft; session-history explanation; mark/read and dismiss behavior |
+| Conversations | Enable Converse; track whispers (on); character-name mentions (on); people/message page sizes; minimap button (on) | Reply keyboard behavior; local archive explanation; confirmed clear; mark/read and dismiss behavior |
 | Attention | Raid warnings (on); whispers (on); mentions (on); optional profession leads; sound (off); combat behavior | Channel checklist; repeat suppression interval; card duration; bounded queue behavior; pause on hover |
 | Services | Optional, off until enabled. Add/select service; enabled; Available/On cooldown/Off duty; aliases; editable reply | Edit/delete custom services; explain conservative matching; distinguish exact service terms from broad profession terms |
 | Appearance | Preview; drag/lock card; scale; text size; width; duration; reset card position | Background opacity; theme/accent presets; inbox scale; reset inbox position |
-| Test & Help | Paste sample, classify, explain; example buttons; Replay setup | Version/client compatibility; session-only privacy; quick controls; known limitations |
+| Test & Help | Guided samples; advanced classifier; Replay setup | Version/client compatibility; local history privacy; quick controls; known limitations |
 
 Suggested numeric ranges: scale 0.75–1.5 (1); font 11–20 (14); card width 300–600 (390); duration 5–45 seconds (12); background opacity 0.65–1 (0.96). Provide a real color picker only if robust on the installed client; preset themes are preferable to fragile color controls. Every exposed control must affect behavior; do not display decorative toggles.
 
@@ -55,7 +55,7 @@ Arcanite service defaults include `arcanite`, `xmute`, `transmute`, `transmutati
 
 Show once on first initialization, outside combat; defer until combat ends if necessary. Save completion only at Finish or explicit “Skip setup”; merely closing must permit resumption. Back preserves edits. Every page shows “Step n of 4”, Back, Next/Finish, and Skip setup. Help can replay it without clearing preferences.
 
-1. **Make conversations easier to follow.** One paragraph describing inbox and cards. Whispers, name mentions, and raid warnings enabled; sound off. “Trade and service matching are optional.” Let the user choose what interrupts them without explaining every advanced option.
+1. **Make conversations easier to follow.** One paragraph describing inbox and cards. Whispers, name mentions, and raid warnings enabled; sound off. “Trade and service matching are optional.” Explain that conversations and drafts are saved locally per character until cleared. Let the user choose what interrupts them without explaining every advanced option.
 2. **Put messages where you notice them.** Show a clearly labeled Sample conversation card. Allow drag, scale, text size, duration, and reset. Save the position immediately; do not add a real inbox row or send a message. Explain hover pause and View in Inbox.
 3. **Offer a service, if you want.** Enable Arcanite transmute, availability, alias list, reply draft. The page is optional with “Continue without a service”. Default stays disabled for a conversation-only user.
 4. **Try it safely.** A message tester with whisper/mention example and the misspelled Arcanite buyer example. Output explicitly says “Would show a card”, “Possible lead — inbox only”, or “Ignored”, followed by the rule and availability/channel reason. State “Tests never send chat or create conversations.” Finish opens the empty/real inbox and gives one compact reminder: minimap, `/converse`, settings.
@@ -84,6 +84,36 @@ Typography changes must reflow layout. Button heights, wrapped checkbox rows, me
 
 Theme and font controls must apply consistently to the wizard, settings, inbox, and Focus card; role-specific controls can differ intentionally. Reopening a panel, switching category, and selecting another theme must not silently restore hardcoded font/color values. The chosen values persist across reloads.
 
+### Visual redesign: a messenger, not a stock plugin panel
+
+The visual target is a restrained, polished messenger with deliberate hierarchy and visibly different layout presets. A color swatch change alone does not satisfy a popup-style or panel-style choice. Implement this inside the native Lua UI with owned frames and game textures. Rectangular surfaces, fine borders, offset shadow layers, and thoughtful spacing are acceptable; do not call them rounded or blurred glass unless those effects are actually rendered.
+
+**Default surface system.** The implementation uses a 900 x 660 panel and 252-pixel people canvas; preserve a clear application header and protect the pinned composer footprint. Dark outer background `#0B111B`, raised surfaces `#101A27`, fine border `#26354A`, primary text `#EDF4FC`, metadata `#8EA4BB`, teal accent `#48D7C2`. Incoming message surface `#172536`; outgoing surface `#19413F`. Other themes adapt these roles while preserving hierarchy. Use 1-pixel separators and a restrained offset black shadow, not several thick nested outlined boxes. Active items get a subtle filled surface plus an accent marker; hover gets a mild surface change.
+
+**Header.** Converse at left in a clean 20-pixel title, a short conversation subtitle underneath if useful, and flat Settings/Close actions at right. Avoid giving every navigation action the same heavy outlined treatment as a primary task. The selected person's thread header contains an initial/avatar tile, their name at 18 pixels, a state or full realm line at 12 pixels, and a subdued dismiss action. Settings and Setup headers follow the same visual language.
+
+**People rows.** Comfortable rows target 76 pixels with a 34-pixel initial tile at left, name at 14 pixels, one-line latest-message snippet at 12–13 pixels, age at 11 pixels top-right, and a compact unread count at right. Selected row uses an accent-tinted fill. Long names truncate or wrap within an explicit name area rather than colliding with age/count. Row details should make conversations recognizable before clicking; a sender name with a large generic button border is insufficient.
+
+**Messenger thread style.** Use separate incoming and outgoing message blocks with a maximum width around 70–78% of the content area. Incoming aligns left, outgoing right. Author/time are quiet labels, the body is the focus, and the block has approximately 12-pixel inner padding with 7-pixel inter-message gaps. Keep original public requests as distinct context blocks labeled Original request. Never imply an outgoing sample was sent live. The thread scrolls independently; opening a conversation begins near its recent messages, with older history reachable through clear pagination or scrolling. Retain the pinned editor below history with recipient, visible editable draft, Send action, and clear pending/error feedback. Sending always requires an explicit player action; do not add a fake input field as decoration.
+
+**Clean rows thread style.** Preserve the rail/header/reply architecture, but replace filled chat blocks with clean full-width rows. Show author and age in a slim metadata line followed by body text, separated by soft rules and tighter spacing. Clean rows is a functional alternate layout, not only a smaller font. Both modes honor text sizes, theme, line spacing, and message-history controls.
+
+**Popup style presets.** Each style retains the same priority, recipient, hover, dismissal, and inbox behavior; changing the style changes layout and treatment:
+
+| Style | Shape and hierarchy | Actions and treatment |
+|---|---|---|
+| Glass | About 400 pixels wide; 42-pixel initial/service tile, sender/category/age hierarchy, three-line body | Translucent dark surface with a fine top accent rule and soft shadow; flat action row. This is transparency, not true background blur. |
+| Minimal | About 440 pixels wide; compact horizontal rail, 4-pixel left accent, sender/category inline, two-line body; no large tile or footer | Compact Reply, Open, Dismiss text actions; quiet surface and the shortest height. |
+| Spotlight | About 430 pixels wide; category eyebrow, 50-pixel tile, larger 20-pixel headline, 16-pixel body | Visibly emphasized filled Reply action plus secondary Open and Dismiss; generous space and strong category accent. |
+
+Dimensions are targets at default sizes, not fixed clipping bounds. The popup must reflow for the chosen typography and support long names at minimum width. Theme controls color; popup style controls presentation; panel style controls conversation layout. These are independent choices with visible preview outcomes.
+
+**Appearance navigation.** Start with Look presets: Panel style, Popup style, Theme, Preview conversation panel, Preview popup. Defaults are Glass popup and Messenger panel. Follow with Typography; Layout and spacing; Colors; Advanced behavior/reset. Both previews must be populated and clearly labeled Sample, showing enough invented content to compare the options. A panel preview should include two people, unread activity, original context, incoming/outgoing messages, and a clearly disabled or hidden reply area without mutating the real inbox or archive. Its purpose is comparing presentation, not sending sample messages. Preview does not require receiving a real message first.
+
+**Empty state.** Keep the messenger skeleton visible. In the thread area use a small accent motif or initial tile, “Your next conversation starts here”, and a short explanation that whispers and mentions will appear by person. Provide a Preview conversation action and a quiet Settings link; do not fill the empty state with profession instructions or a technical diagnostics paragraph.
+
+**Visual acceptance.** Review both popup and full panel at default and maximum font sizes, with Messenger/Clean rows and all three popup styles. Compare before/after screenshots in the actual client when available. Native frame mocks can verify bounds and visible roles, but cannot establish that the result looks polished. No external website or web-only mockup substitutes for the installed add-on's surfaces.
+
 ## Test presentation contract
 
 Use the same pure classifier as live processing. The tester displays original text, normalized match terms if useful, classification, matched service, and a short explanation. Examples include strong buyer typo, seller, finished bars, ambiguous price check, whisper, and whole-name mention. Show availability and attention suppression as a separate explanation where classification remains a buyer but no alert occurs. Preview/test output must be unmistakably sample data and must not mutate live deduplication, lead state, queue, unread counts, or history.
@@ -94,4 +124,4 @@ Local HUDHush manifest uses Interface 16001. Its minimap launcher is an ordinary
 
 Keep runtime Lua 5.1-compatible and check the actual Forever client APIs in the adapter. Do not assume that a retail-only settings or chat API exists. No modification of Blizzard, FlareUI, HUD Hush chat visibility, alpha, event registrations, or saved preferences is part of Converse.
 
-Release acceptance requires actual core/event tests plus honest separation of offline mocks and in-game checks. In game: walk through setup; drag/scale preview; test the misspelled buyer; configure a conversation-only setup; exchange an actual cross-realm whisper if available; cancel a draft then send it; repeat a buyer ad; enter combat with a service request; verify one post-combat summary; verify multiple normal chat windows do not duplicate cards; verify HUD Hush can hide normal chat while Converse remains usable.
+Release acceptance requires actual core/event tests plus honest separation of offline mocks and in-game checks. In game: walk through setup; compare popup/panel previews; drag/scale popup; test the misspelled buyer; configure a conversation-only setup; exchange an actual cross-realm whisper if available; cancel a draft then send it; reload to verify archive and draft retention without automatic resending; navigate older history; confirm Clear removes history/drafts but keeps preferences; repeat a buyer ad; enter combat with a service request; verify one post-combat summary; verify multiple normal chat windows do not duplicate cards; verify HUD Hush can hide normal chat while Converse remains usable.

@@ -6,13 +6,14 @@ from lupa.lua51 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
-for suite in ("tests/run.lua", "tests/ui.lua", "tests/product.lua", "tests/professions.lua", "tests/appearance.lua", "tests/whispers.lua", "tests/composer.lua"):
+for suite in ("tests/run.lua", "tests/ui.lua", "tests/product.lua", "tests/professions.lua", "tests/appearance.lua", "tests/whispers.lua", "tests/composer.lua", "tests/history.lua"):
     print(f"Running {suite} (Lua 5.1)", flush=True)
     LuaRuntime(unpack_returned_tuples=True).execute(f'dofile("{suite}")')
 
 toc = (ROOT / "Converse.toc").read_text(encoding="utf-8-sig")
 assert "## Interface: 16001" in toc
 assert "## SavedVariables: ConverseDB" in toc
+assert "## SavedVariablesPerCharacter: ConverseHistoryDB" in toc
 assert "## Title: Converse" in toc
 for line in toc.splitlines():
     line = line.strip()

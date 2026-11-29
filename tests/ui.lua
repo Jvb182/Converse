@@ -31,7 +31,12 @@ function methods:SetFont(path,size,flags) self.fontPath=path; self.fontSize=size
 function methods:SetSpacing(value) self.spacing=value end
 function methods:SetScale(value) self.scale=value end
 function methods:SetTextColor(...) self.color={...} end
-function methods:GetStringHeight() return math.max(1,math.ceil(#self.text/math.max(1,math.floor(self.width/((self.fontSize or 14)*0.55)))))*(self.fontSize or 14) end
+function methods:GetStringHeight()
+    local lines=0; local perLine=math.max(1,math.floor(self.width/((self.fontSize or 14)*0.55)))
+    for line in (self.text.."\n"):gmatch("(.-)\n") do lines=lines+math.max(1,math.ceil(#line/perLine)) end
+    return lines*(self.fontSize or 14)+math.max(0,lines-1)*(self.spacing or 0)
+end
+function methods:GetStringWidth() return math.min(self.width,#self.text*(self.fontSize or 14)*0.55) end
 function methods:SetChecked(v) self.checked=v end
 function methods:GetChecked() return self.checked end
 function methods:SetShown(v) if v then self:Show() else self:Hide() end end
@@ -67,12 +72,13 @@ local sends={}
 ChatFrameUtil={OpenChat=function() drafts=drafts+1; error("Converse must keep its composer inside its own UI") end}
 C_ChatInfo={SendChatMessage=function(message,kind,language,target) sends[#sends+1]={message=message,target=target,kind=kind} end}
 C_BattleNet={SendWhisper=function(target,message) sends[#sends+1]={message=message,target=target,kind="BN_WHISPER"} end}
+C_BattleNet.GetAccountInfoByID=function(id) return {battleTag="Example#"..id} end
 function SendChatMessage() error("Legacy API should not be selected when modern API exists") end
 function IsShiftKeyDown() return false end
 function IsControlKeyDown() return false end
 function PlaySound() sounds=sounds+1 end
 local function loadAddon(namespace)
-    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","Composer.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
+    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","Composer.lua","History.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
 end
 local C={}; loadAddon(C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
@@ -144,7 +150,7 @@ ChatFrameUtil.SendBNetTell=function() error("Native Battle.net composer must not
 ChatFrameUtil.GetLastTellTarget=function() return "Private Name", "BN_WHISPER" end
 check(C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER") and C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER_INFORM"),"both Battle.net events subscribed")
 C.eventFrame.scripts.OnEvent(C.eventFrame,"CHAT_MSG_BN_WHISPER","Hello there","Friend Example","",nil,nil,nil,nil,nil,nil,nil,901,nil,12345,false)
-local bn=C.session.threads["bn:12345"]
+local bn=C.session.threads["btag:example#12345"]
 check(bn and bn.sender=="Friend Example" and bn.transport=="bnet","raw BN event captures full display name without realm suffix")
 check(bn.status=="New" and C.receivedCounts.CHAT_MSG_BN_WHISPER==1,"raw BN event recorded and counted")
 C.OpenWhisper(bn.sender,"An editable draft",bn)
@@ -245,8 +251,49 @@ for _,action in ipairs({C.focus.whisper,C.focus.view,C.focus.dismiss}) do
     check(action:GetHeight()>=action.label:GetStringHeight()+12,"large-font card actions fit their labels")
 end
 C.db.theme="Charcoal"; C.db.baseFontSize=13; C.ApplyAppearance()
+-- Layout presets must change structure, with safe previews and measured bounds.
+local realCount=#C.session.order; local realDraft=t.draft; local realSends=#sends
+C.db.width=300; C.db.baseFontSize=18; C.db.smallFontSize=16; C.db.focusFontSize=20; C.ApplyAppearance()
+local popupHeights={}
+for _,style in ipairs(C.PopupStyles) do
+    C.db.popupStyle=style; C.Preview(); popupHeights[style]=C.focus:GetHeight()
+    check(C.focus.view.point[2]+C.focus.view.width<=C.db.width-14-C.focus.dismiss.width,"popup actions fit at minimum width: "..style)
+    if style=="Spotlight" then check(-C.focus.head.point[3]>=-C.focus.sender.point[3]+C.focus.sender:GetStringHeight(),"Spotlight headline follows sender height") end
+end
+check(popupHeights.Minimal<popupHeights.Glass and popupHeights.Glass<popupHeights.Spotlight,"popup presets produce genuinely different layouts")
+check(C.focus.icon.parent==C.focus.avatar,"service icon shares avatar frame layer")
+for _,style in ipairs(C.PanelStyles) do
+    C.db.panelStyle=style; C.ApplyAppearance(); C.PreviewChatPanel()
+    local outgoing=C.inbox.detail.pools.message[2]
+    check(style=="Messenger" and outgoing.point[2]>0 or style=="Clean rows" and outgoing.point[2]==0,"panel preset changes message alignment: "..style)
+    local person=C.inbox.people.pools.person[1]
+    check(person.name.point[2]+person.name.width<=person.width-8-person.badge.width,"people name leaves unread badge room at large font")
+    check(-person.meta.point[3]>=-person.snippet.point[3]+person.snippet:GetHeight(),"people row metadata does not overlap snippet")
+end
+check(C.panelPreview and not C.inbox.reply.send.enabled and not C.SendCurrentReply(),"full-panel sample cannot send")
+check(#C.session.order==realCount and t.draft==realDraft and #sends==realSends and not ConverseHistoryDB.threads["sample:avery"],"style previews do not alter real history drafts or dispatch")
+click(C.inbox,"My chats"); check(not C.panelPreview,"preview has a direct return to live chats")
+C.db.panelStyle="Messenger"; C.db.popupStyle="Glass"; C.db.baseFontSize=13; C.db.smallFontSize=11; C.db.focusFontSize=14; C.ApplyAppearance()
+C.inbox:Hide()
+C.db.inboxLimit=20; C.db.messageLimit=10
+for i=1,45 do C.HandleEvent("CHAT_MSG_WHISPER","Saved conversation "..i,"Archive"..i.."-Home","",nil,nil,nil,nil,nil,nil,nil,3000+i) end
+for i=1,35 do C.HandleEvent("CHAT_MSG_WHISPER","Saved older message "..i,"Archive1-Home","",nil,nil,nil,nil,nil,nil,nil,4000+i) end
+local archived=C.session.threads["archive1-home"]
+check(#C.session.order>20 and #archived.messages==36,"persistent archive ignores visible page-size pruning")
+C.ToggleInbox(archived.key)
+check(C.inbox.people.used.person<=20 and C.inbox.detail.used.message<=10,"history pages bound UI rendering only")
+click(C.inbox.detail,"Older messages")
+local oldPage=C.messagePages[archived.key]
+C.inbox.detail.scrollbar:SetValue(math.max(0,C.inbox.detail:GetHeight()-C.inbox.detail.viewHeight))
+C.HandleEvent("CHAT_MSG_WHISPER","While reading older messages","Archive2-Home","",nil,nil,nil,nil,nil,nil,nil,5000)
+check(C.messagePages[archived.key]==oldPage,"other incoming chat cannot jump an older message page")
+C.HandleEvent("CHAT_MSG_WHISPER","New message in this archive","Archive1-Home","",nil,nil,nil,nil,nil,nil,nil,5001)
+check(C.messagePages[archived.key]==oldPage,"same-thread incoming chat preserves older page")
+C.OpenWhisper(archived.sender,"",archived); C.inbox.reply.editor:SetText("Draft that must survive reload")
+C.HandleEvent("PLAYER_LOGOUT")
+local retainedPrefs=C.Copy(C.db); local retainedHistory=C.Copy(ConverseHistoryDB)
 -- A fresh addon instance simulates reload during combat.
-local D={}; ConverseDB=nil
+local D={}; ConverseDB=nil; ConverseHistoryDB=nil
 function InCombatLockdown() return true end
 loadAddon(D)
 D.HandleEvent("ADDON_LOADED","Converse"); check(D.pendingSetup and not D.wizard:IsShown(),"first run in combat defers walkthrough")
@@ -264,4 +311,21 @@ local F={}; ConverseDB=E.db
 loadAddon(F)
 F.HandleEvent("ADDON_LOADED","Converse"); F.HandleEvent("PLAYER_ENTERING_WORLD")
 check(not F.wizard:IsShown() and not F.pendingSetup,"explicit skip prevents repeated first-run prompts")
+-- Restore a real archive through Runtime's actual lifecycle, then clear it.
+local G={}; ConverseDB=retainedPrefs; ConverseHistoryDB=retainedHistory; loadAddon(G)
+G.HandleEvent("ADDON_LOADED","Converse"); G.HandleEvent("PLAYER_ENTERING_WORLD")
+check(G.session.threads[archived.key].draft=="Draft that must survive reload","runtime reload restores exact per-thread draft")
+check(#G.session.threads[archived.key].messages==37 and #G.session.order==#retainedHistory.order,"runtime reload restores complete paged history")
+check(not G.session.current and #G.session.queue==0,"restored history does not replay old notifications")
+local restoredBN=G.session.threads[bn.key]
+check(restoredBN and restoredBN.routeNeedsConfirmation,"restored Battle.net routes require fresh identity resolution")
+G.OpenSettings("Conversations"); click(G.settings.body,"Clear history")
+check(#G.session.order>0,"clear history asks before deleting")
+click(G.settings.body,"Cancel"); check(#G.session.order>0,"cancel keeps saved conversations")
+G.OpenSettings("Conversations"); click(G.settings.body,"Clear history"); click(G.settings.body,"Delete conversations and drafts")
+check(#G.session.order==0 and next(ConverseHistoryDB.threads)==nil and G.inbox.reply.editor:GetText()=="","confirmed clear wipes saved/live history and editor drafts")
+check(#G.db.services==#retainedPrefs.services and G.db.theme==retainedPrefs.theme,"clear preserves services and appearance")
+G.HandleEvent("PLAYER_LOGOUT")
+local H={}; loadAddon(H); H.HandleEvent("ADDON_LOADED","Converse")
+check(#H.session.order==0,"cleared archive stays empty after next reload")
 print("PASS: "..n.." mocked UI/runtime checks (not in-game observation)")

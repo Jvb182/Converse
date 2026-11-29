@@ -14,9 +14,19 @@ local function canonical(sender)
     return sender
 end
 C.CanonicalSender=canonical
+local function rotateBattleNetRoutes()
+    for _,thread in pairs(C.session.threads) do if thread.transport=="bnet" then thread.routeNeedsConfirmation=true end end
+    local token=tostring(C.Now()); local serial=1
+    while true do
+        local used=false; local prefix="bn:live:"..token.."_"..serial..":"
+        for key in pairs(C.session.threads) do if key:find(prefix,1,true)==1 then used=true; break end end
+        if not used then C.session.routeToken=token.."_"..serial; break end
+        serial=serial+1
+    end
+end
 function C.Diagnostics()
     local counts=C.receivedCounts or {}
-    log("Version "..C.VERSION.." | capture "..(C.db.enabled and "on" or "paused").." | "..#C.session.order.." conversations since reload")
+    log("Version "..C.VERSION.." | capture "..(C.db.enabled and "on" or "paused").." | "..#C.session.order.." saved conversations")
     for _,event in ipairs({"CHAT_MSG_WHISPER","CHAT_MSG_BN_WHISPER","CHAT_MSG_WHISPER_INFORM","CHAT_MSG_BN_WHISPER_INFORM"}) do
         local supported=C.eventFrame.IsEventRegistered and C.eventFrame:IsEventRegistered(event)
         log(event..": "..(supported and "listening" or "not registered")..", received "..(counts[event] or 0))
@@ -25,7 +35,8 @@ function C.Diagnostics()
     if getTell then local ok,_,kind=pcall(getTell); if ok then log("Game's last received whisper type: "..tostring(kind or "none")) end end
     log("Event errors: "..(C.eventErrors or 0).." | last result: "..tostring(C.lastClassification or "no chat received"))
     if C.lastEventError then log("Last error location: "..(C.lastEventError:match("([%w_./\\-]+%.lua:%d+):") or "unknown")) end
-    log("History starts at reload; older normal-chat lines are not imported. Diagnostics contain no message text or sender names.")
+    if C.session.historyWarning then log(C.session.historyWarning) end
+    log("History and drafts stay local until cleared. Older normal-chat lines are not imported. Diagnostics contain no message text or sender names.")
 end
 local function placeMinimap()
     local b=C.minimap; if not b or not Minimap then return end
@@ -70,6 +81,8 @@ function C.HandleEvent(event,...)
         if ...~=addon or C.db then return end
         ConverseDB=C.Preferences(ConverseDB); C.db=ConverseDB
         C.session=C.NewSession(C.db,canonical(UnitName("player")))
+        ConverseHistoryDB=C.RestoreHistory(C.session,ConverseHistoryDB)
+        rotateBattleNetRoutes()
         C.receivedCounts={}
         C.CreateUI(); C.CreateMinimap()
         SlashCmdList.CONVERSE=function(command)
@@ -88,14 +101,24 @@ function C.HandleEvent(event,...)
         return
     end
     if not C.session then return end
+    if event=="PLAYER_LOGOUT" then C.SaveHistory(C.session); return end
+    if event=="BN_CONNECTED" or event=="BN_DISCONNECTED" then
+        rotateBattleNetRoutes()
+        if event=="BN_DISCONNECTED" then
+            for _,thread in pairs(C.session.threads) do if thread.transport=="bnet" and thread.pendingReply then C.FailReply(thread,"Battle.net disconnected. Your draft is kept; check the conversation before retrying."); C.SaveHistoryThread(C.session,thread) end end
+        end
+        C.RefreshComposer(); return
+    end
     if event=="CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE" then
         local id=tonumber((select(13,...)))
-        local thread=id and C.session.threads["bn:"..id]
-        if thread and thread.pendingReply then C.FailReply(thread,"This Battle.net contact is offline. Your draft is kept."); C.RefreshComposer() end
+        for _,thread in pairs(C.session.threads) do
+            if id and thread.bnetAccountID==id and not thread.routeNeedsConfirmation and thread.pendingReply then C.FailReply(thread,"This Battle.net contact is offline. Your draft is kept."); C.SaveHistoryThread(C.session,thread) end
+        end
+        C.RefreshComposer()
         return
     end
-    if event=="PLAYER_REGEN_DISABLED" then C.SetCombat(C.session,true,GetTime()); C.RefreshFocus(); return end
-    if event=="PLAYER_REGEN_ENABLED" then C.SetCombat(C.session,false,GetTime()); C.RefreshFocus(); if C.pendingSetup then C.ShowSetup(C.db.setupStep) end; return end
+    if event=="PLAYER_REGEN_DISABLED" then C.SetCombat(C.session,true,C.Now()); C.RefreshFocus(); return end
+    if event=="PLAYER_REGEN_ENABLED" then C.SetCombat(C.session,false,C.Now()); C.RefreshFocus(); if C.pendingSetup then C.ShowSetup(C.db.setupStep) end; return end
     if event=="PLAYER_ENTERING_WORLD" then
         C.session.player=canonical(UnitName("player")); C.session.combat=InCombatLockdown and InCombatLockdown() or false
         if C.pendingSetup and not C.session.combat then C.ShowSetup(C.db.setupStep) end; return
@@ -106,9 +129,14 @@ function C.HandleEvent(event,...)
     local bnet=event=="CHAT_MSG_BN_WHISPER" or event=="CHAT_MSG_BN_WHISPER_INFORM"
     local accountID=bnet and tonumber((select(13,...))) or nil
     local display=bnet and tostring(sender or "") or canonical(sender)
-    local key=bnet and ("bn:"..(accountID and tostring(accountID) or "name:"..C.Identity(display))) or nil
+    local battleTag
+    if bnet and accountID and C_BattleNet and C_BattleNet.GetAccountInfoByID then
+        local ok,info=pcall(C_BattleNet.GetAccountInfoByID,accountID)
+        if ok and type(info)=="table" and type(info.battleTag)=="string" and info.battleTag~="" then battleTag=info.battleTag end
+    end
+    local key=bnet and (battleTag and "btag:"..battleTag:lower() or "bn:live:"..C.session.routeToken..":"..(accountID and tostring(accountID) or "name:"..C.Identity(display))) or nil
     local before=C.session.current
-    local result=C.Process(C.session,{event=event,text=message,sender=display,senderKey=key,transport=bnet and "bnet" or "character",bnetAccountID=accountID,channel=channelName or channel or "",group=groups[event],lineID=lineID,time=GetTime(),combat=C.session.combat})
+    local result=C.Process(C.session,{event=event,text=message,sender=display,senderKey=key,transport=bnet and "bnet" or "character",bnetAccountID=accountID,battleTag=battleTag,routeConfirmed=bnet and accountID and accountID>0 or nil,channel=channelName or channel or "",group=groups[event],lineID=lineID,time=C.Now(),combat=C.session.combat})
     C.lastClassification=result.classification
     C.RefreshFocus(); C.RefreshInbox()
     if C.db.sound and C.session.current and C.session.current~=before and not C.preview and PlaySound then pcall(PlaySound,3081,"Master") end
@@ -116,8 +144,10 @@ end
 local events=CreateFrame("Frame"); C.eventFrame=events
 -- Exactly one subscriber; never install a filter on each Blizzard chat window.
 events:RegisterEvent("ADDON_LOADED"); events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("PLAYER_REGEN_DISABLED"); events:RegisterEvent("PLAYER_REGEN_ENABLED")
 pcall(events.RegisterEvent,events,"CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE")
+pcall(events.RegisterEvent,events,"BN_CONNECTED"); pcall(events.RegisterEvent,events,"BN_DISCONNECTED")
 for event in pairs(groups) do
     local ok=pcall(events.RegisterEvent,events,event)
     if not ok then C.unsupportedEvents=C.unsupportedEvents or {}; C.unsupportedEvents[#C.unsupportedEvents+1]=event end

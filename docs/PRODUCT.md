@@ -4,7 +4,7 @@ Converse makes conversations easy to notice, follow, and act on through a clean,
 
 ## Release experience
 
-The default mode works immediately for incoming whispers, exact character-name mentions, and raid warnings. A compact inbox groups session messages by person; selecting a person shows incoming and outgoing messages and the original public request when present. A reply action opens Converse's inline editor with the exact recipient, including realm or stable Battle.net identity. The player explicitly sends each message. No automated messages, price promises, or claim about available cooldowns.
+The default mode works immediately for incoming whispers, exact character-name mentions, and raid warnings. A compact inbox groups saved messages by person; selecting a person shows incoming and outgoing messages and the original public request when present. A reply action opens Converse's inline editor with the exact recipient, including realm or stable Battle.net identity. The player explicitly sends each message. No automated messages, price promises, or claim about available cooldowns.
 
 One focus card surfaces the next important message beside the character. It has a readable category, sender, age, headline, original text, and Reply / Open conversation / Dismiss actions. Hover pauses expiry. Important messages may preempt lower priority cards without losing the interrupted work. Routine public chat stays in its normal frames. Converse owns its frames and never changes normal chat visibility.
 
@@ -21,7 +21,7 @@ Back, skip, finish, and rerun setup must be safe. Saving preferences persists th
 
 Group settings by player decisions: Conversations, Attention, Appearance, Services, Message tester, and Setup/help. Use explicit labels, tooltips where needed, immediate live preview for appearance, bounded sliders, and a reset-position action. Keep advanced options below the essential controls. All visible controls must affect behavior; avoid decorative or future-feature toggles.
 
-Useful customization includes individual message-type switches; monitored public channel selection; combat behavior; optional sound; focus duration, scale, width, text size, opacity and position; inbox dimensions/scale where implemented; minimap visibility/position; bounded session retention; and editable service aliases and reply drafts. Sensible defaults matter more than sheer option count. A player must be able to add another service without editing Lua.
+Useful customization includes individual message-type switches; monitored public channel selection; combat behavior; optional sound; focus duration, scale, width, text size, opacity and position; inbox dimensions/scale where implemented; minimap visibility/position; conversation and message page sizes; and editable service aliases and reply drafts. Sensible defaults matter more than sheer option count. A player must be able to add another service without editing Lua.
 
 ## Required acceptance
 
@@ -30,24 +30,24 @@ Useful customization includes individual message-type switches; monitored public
 - Opening/cancelling a draft keeps a New lead New. Only an observed outgoing whisper changes it to Replied. Dismissed and Possible are distinct states.
 - One sender repeating the same service request updates one lead; different senders remain separate. Separate legitimate whisper lines are not deduplicated merely because they have similar text.
 - Register chat events on one owned event frame, once. Multiple normal chat windows must not multiply delivery. Deduplicate actual event identity when a reliable line ID exists.
-- Priority: raid warning, incoming whisper / exact character mention, then strong service lead. Queue preemption and bounded retention must not silently lose current or queued work under normal capacity.
+- Priority: raid warning, incoming whisper / exact character mention, then strong service lead. Queue preemption must not discard conversation history. Attention queues may be bounded independently of the complete saved archive.
 - During combat, raid warnings still appear; service leads go quietly to the inbox; one post-combat summary appears. Manual cooldown/off duty never interrupts with buyer cards.
-- Persist preferences and configured services only. Channel and whisper histories, focus queue, sender identities, and draft contents derived from live messages stay session-only. The public repository/package contains no account data, logs, SavedVariables, backups, or secrets.
+- Persist preferences, configured services, captured conversations, sender identities, original requests, status, and per-thread drafts across reloads and sessions until the player explicitly clears history. Store the archive per character. Attention queues and pending send timers remain transient. The public repository/package contains no real account data, logs, SavedVariables, backups, or secrets.
 - Matcher is pure and shared by live processing, unit tests, and tester. Tester has zero history, queue, sound, chat, or saved-setting effects.
 - Core matcher handles typo `transumution`, `xmute`, WTB/LF/need an alch/can anyone transmute; seller ads do not alert; finished bars are distinct from a service. Bare names, prices, and contradictory intent are Possible, never strong alerts.
 - Normalize punctuation, case, item-link visible text; display the original untouched line. Name mention matching uses complete name boundaries, not substrings. Ignore the player's own ads, including realm-qualified identity.
-- Bound conversations, per-person messages, and queued cards. Keep UI scrollable and controls reachable at supported scale.
+- Conversation and per-person message limits control page sizes only; they never delete captured history. Bound transient attention queues independently. Keep paging, scrolling, and controls reachable at supported scale.
 - Lua 5.1 compatibility and installed-client manifest/API evidence are required. Mocked/offline results must be labeled separately from actual in-game observation.
 
 ## Release gate and smoke test
 
 Offline tests must exercise the actual matcher and session/event logic against all scenarios above. Inspect the package TOC, top-level folder, dependencies, branding, and privacy boundaries. Install only verified package files; preserve an existing installation first. The local release is for testing, not CurseForge publication.
 
-In game: enable Converse alone, complete/reopen setup, move/scale preview, change an attention option, test the misspelled Arcanite sample, receive and answer a real cross-realm whisper, inspect the thread, try with two normal chat windows, enter/exit combat with queued service leads, and reload to verify preferences persist while messages disappear. Repeat with HUDHush/FlareUI enabled to verify independent visibility. Until observed, these remain unverified smoke-test steps.
+In game: enable Converse alone, complete/reopen setup, move/scale preview, change an attention option, test the misspelled Arcanite sample, receive and answer a real cross-realm whisper, inspect the thread, try with two normal chat windows, enter/exit combat with queued service leads, and reload and relog to verify preferences, messages, requests, and drafts persist; explicitly clear history and reload again to verify it stays empty. Repeat with HUDHush/FlareUI enabled to verify independent visibility. Until observed, these remain unverified smoke-test steps.
 
 ## Deliberate v1 limits
 
-Manual service availability. No automatic cooldown/profession discovery, full public-channel replacement/browser, automatic chat sending, persistent chat archive, or dependency on HUDHush or Taskboard. These limits preserve the conversation loop and keep configuration approachable.
+Manual service availability. No automatic cooldown/profession discovery, full public-channel replacement/browser, automatic chat sending, or dependency on HUDHush or Taskboard. These limits preserve the conversation loop and keep configuration approachable.
 
 ## Implementation review findings (2026-11-28)
 
@@ -100,7 +100,7 @@ The player explicitly authorizes sending a message from Converse through its own
 
 - Every composer shows the exact recipient. Character messages retain realm-qualified identity; Battle.net messages use the stable account identity supplied by the runtime, not a display-name guess. Character and Battle.net routes cannot be interchanged merely because display names match.
 - Bind an editor to one conversation identity while it is shown. A new focus card, selected row, incoming whisper, refresh, settings change, or reordering of the inbox cannot silently retarget text the player is typing. Capture the recipient and message together when the user sends.
-- Keep unsent drafts per conversation in session state. Switching conversations/settings and returning restores the correct draft. A refresh must not erase text or steal keyboard focus. Reload/login discards drafts with other session history; no private draft text enters SavedVariables, logs, repository, or package.
+- Keep unsent drafts per conversation and persist them across reloads/login until explicitly cleared. Switching conversations/settings and returning restores the correct draft. A refresh must not erase text or steal keyboard focus. Private draft text is allowed in the local per-character saved archive, never in diagnostic logs, repository, or release package.
 - In a focus card, make the recipient visible even when another conversation arrives. Either retain the editor's bound conversation until it is dismissed/sent, or keep an explicit separately labeled reply area. Never update the recipient under an active cursor without a deliberate user selection.
 - Preview/setup/tester cards contain no active Send action. Their example text cannot fall through to a live selected conversation or friend. Offline tests must replace every chat-send API with a mock and assert exact calls; no test sends to actual friends.
 
@@ -115,7 +115,7 @@ The player explicitly authorizes sending a message from Converse through its own
 
 ### Meaningful regression checks
 
-Exercise actual composer and event-handling functions: thread switching preserves independent drafts; incoming events do not retarget or erase an active draft; settings refresh retains editor identity; a pending send to A cannot be acknowledged by B; same-display-name accounts remain distinct; character realm identities are preserved; API exception and timeout retain text; double sends are blocked; a newer draft survives acknowledgment; actual outgoing events update Replied and append exactly once; preview/tester/setup invoke zero sends. Verify that a completed session reload contains no draft or message history in persisted preferences.
+Exercise actual composer and event-handling functions: thread switching preserves independent drafts; incoming events do not retarget or erase an active draft; settings refresh retains editor identity; a pending send to A cannot be acknowledged by B; same-display-name accounts remain distinct; character realm identities are preserved; API exception and timeout retain text; double sends are blocked; a newer draft survives acknowledgment; actual outgoing events update Replied and append exactly once; preview/tester/setup invoke zero sends. Verify that reload restores messages and drafts from the per-character archive without auto-sending, and that confirmed Clear history removes them from both live and saved state without changing preferences or offers.
 
 In-game confirmation remains necessary for API support, Battle.net event argument interpretation, acknowledgement/error delivery, keyboard behavior, and focus handling. Offline mock success does not establish those behaviors on the installed client.
 
@@ -123,3 +123,35 @@ In-game confirmation remains necessary for API support, Battle.net event argumen
 The chosen layout pins one reply editor below the inbox conversation. Focus-card Reply explicitly opens that person's inbox conversation and focuses this editor; it does not place an editor on the expiring card. New incoming cards, card expiry, and warning preemption must not select a different inbox person. When the player deliberately switches from A to B, save A's text before binding B and restore each draft when returning. Refreshing the same selected thread updates the transcript without resetting the editor text or cursor.
 
 Inline-reply product review verified the inbox-pinned implementation and independently ran all offline suites successfully. Concrete review feedback led to transcript scroll preservation/conditional bottom-follow, protection of drafted/pending threads from ordinary inbox eviction, and an authoritative synchronous outgoing acknowledgement overriding a later API error result. Draft bindings retain the selected person across incoming events and settings; sample guards prevent dispatch. These observations are code/mock verification, not a claim that real game sends, Battle.net acknowledgement routing, or keyboard handling have been observed in game.
+
+## Current requirement: conversations and drafts persist until manually cleared
+
+The player explicitly replaces the original session-only retention rule. Captured conversation history and unsent drafts must remain available between sessions until the player chooses to clear them. No count cap, age timeout, reload, logout, completed conversation, dismissal, settings change, or page navigation may silently delete archived content. Earlier implementation-review references to session behavior describe the old release, not the current requirement.
+
+### Archive and paging acceptance
+
+- Persist per-character conversations keyed by exact realm-qualified character identity or stable Battle.net account identity. Preserve incoming/outgoing message text, original requests and repeated-request context, status, unread state, sender display label, timestamps, and current per-thread draft. Account/character archives must not mix across characters or realms.
+- `inboxLimit` and `messageLimit` become conversation and message page sizes. They affect how many rows are rendered, not how much history is saved. Lowering a page size never deletes anything. Provide clear previous/next navigation, counts or page position, and access to older content after a reload.
+- New incoming content may bring the selected conversation onto a different sort page; keep its selected transcript/editor identity explicit and do not overwrite unsent text. A live selected recipient remains stable while another page is opened or a different card appears. Reading a page does not clear drafts or change Replied state.
+- Save changes to archive-backed state after capture, draft edits, real outgoing acknowledgements, read/dismiss/status changes, and explicit clear. Do not rely solely on logout callbacks to build the saved data. The game may only flush SavedVariables to disk at its supported lifecycle points; make that limitation accurate if discussing crash durability.
+- Serialize only the intended archive fields. Do not save frame references, callbacks, pooled UI objects, focus queues, combat summary queues, dedup-event caches, API handles, transient timers, or pending dispatch objects. Preferences and offer definitions stay separate from history so clearing history cannot remove them.
+- A restored draft is never automatically sent. Dispatch pending at reload cannot be assumed delivered or undelivered. Restore recoverable text and tell the player to check the conversation before manually sending again; do not resume timers or retry based on persisted state. No historical message is replayed through live attention or outgoing-send paths.
+- Preserve durable wall-clock times, because uptime clocks reset across sessions. Use stable order/sequence for messages with equal timestamps; handle future/invalid timestamps without negative ages or reordering old content as new. Do not fabricate precise timestamps for legacy records that lack them.
+- Saved-data validation must not crash capture or silently erase the original archive on unexpected schema/invalid records. Support the current schema explicitly, preserve a recoverable unsupported archive, and show a clear local diagnostic state if it cannot be loaded. Avoid including message bodies or private identity data in diagnostic output.
+
+### Clear history acceptance
+
+- Clearing all history is an explicit action with a clear confirmation that both saved conversations and unsent drafts for this character will be removed. Cancel changes nothing. Appearance, attention rules, offered services, setup state, and bindings are kept.
+- Confirmation removes the character's stored archive and corresponding live conversations, drafts, selected recipient, editor text, pending dispatch references, unread counts, and attention/combat queues. The UI immediately shows its empty state. A later refresh/save/logout must not write the old live tables back into the archive.
+- Reload after clear stays empty. Other characters' archives are unaffected. An old timer or pending snapshot cannot recreate cleared text or automatically send anything. A genuinely new chat event after clear can begin a new captured conversation normally; clearing does not disable future capture or recall a message already dispatched to the game.
+- Do not bundle, publish, or commit actual local saved history. `.gitignore` and packaging allowlists must exclude SavedVariables, archives, account data, backups, and diagnostic captures. Synthetic test fixtures are allowed and must be clearly fictional.
+
+### Meaningful persistence regression checks
+
+Exercise actual serialization/restore and event paths: conversations with more than the old count/message limits survive reload; lowered page sizes retain every message; original request plus replies/draft/status survive; two characters and same-name cross-realm/Battle.net identities stay separate; old records with uptime clocks do not become misleading negative ages; unknown schema is not overwritten; save/restore is idempotent; current draft survives pending reload without retry; restore calls zero send/attention APIs; confirmed clear empties live and stored state and remains empty after save/reload; cancelled clear preserves all fields; clear retains offers/settings and another character's history; no transient objects enter serialized output. Offline checks must mock every send API and use synthetic conversations only.
+
+### Persistent Battle.net identity is separate from a live send route
+
+A numeric Battle.net presence/account route must not be treated as durable identity across sessions. WIM's author documents a history fix caused by presence IDs changing between sessions ([WIM r326 changelog](https://www.wowace.com/projects/wim-3/files/608323)). Its current Forever release also documents character friends whose BattleTag is empty ([WIM 3.19.5 notes](https://www.wowace.com/projects/wim-3/files/9560663)). These are addon-author observations, not an in-game observation of this installation.
+
+Persist a durable full BattleTag or independently verified character identity when available, and resolve its current live send route before dispatch. Do not guess using truncated BattleTag, display name, or a saved numeric route. A restored numeric-only archive stays available for reading/draft recovery but cannot send or merge with a new person merely because the runtime reuses that ID. Preserve uncertain records in separate archive identities rather than discard or silently reassign them. If no durable identity can be established, distinguish sessions explicitly. Add regression coverage where yesterday's runtime ID belongs to a different friend today: old history and drafts remain separate, and an old draft is never sent to the new owner of that ID.

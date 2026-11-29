@@ -16,7 +16,23 @@ local function button(parent,s,x,y,w,fn)
     local b=frame("Button",parent,w or 120,28); b:SetPoint("TOPLEFT",x,y)
     b.label=text(b,s,9,-7,(w or 120)-16,12)
     if C.StyleText then C.StyleText(b.label,"button") end
-    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight"); b:SetScript("OnClick",fn); return b
+    b:SetHighlightTexture(white); C.StyleFrame(b,"flat"); b:SetScript("OnClick",fn); return b
+end
+local function primary(b)
+    C.StyleFrame(b,"primary"); C.StyleText(b.label,"onAccent"); return b
+end
+local function age(stamp)
+    local seconds=math.max(0,C.Now()-(tonumber(stamp) or C.Now()))
+    if seconds<60 then return "now" elseif seconds<3600 then return math.floor(seconds/60).."m" elseif seconds<86400 then return math.floor(seconds/3600).."h" else return math.floor(seconds/86400).."d" end
+end
+local function initials(name)
+    return (tostring(name or "?"):match("^[%z\1-\127\194-\244][\128-\191]*") or "?"):upper()
+end
+local function shadow(f)
+    local s=CreateFrame("Frame",nil,f,"BackdropTemplate")
+    s:SetPoint("TOPLEFT",-5,-8); s:SetPoint("BOTTOMRIGHT",5,-8)
+    if f.GetFrameLevel then s:SetFrameLevel(math.max(0,f:GetFrameLevel()-1)) end
+    C.StyleFrame(s,"shadow"); return s
 end
 local function movable(f,save)
     f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
@@ -34,7 +50,7 @@ function C.DismissFocus()
 end
 function C.Preview(sample)
     if type(sample)~="table" or not sample.demo then sample=nil end
-    C.preview={key="preview",sender=sample and sample.sender or "Example-Realm",kind=sample and sample.kind or "conversation",text=sample and sample.text or "Hey! Are you free for a quick chat?",reason="Sample only - nothing is sent or added to your inbox",time=GetTime()}; C.focusItem=nil; C.RefreshFocus()
+    C.preview={key="preview",sender=sample and sample.sender or "Example-Realm",kind=sample and sample.kind or "conversation",text=sample and sample.text or "Hey! Are you free for a quick chat?",reason="Sample only - nothing is sent or added to your inbox",time=C.Now()}; C.focusItem=nil; C.RefreshFocus()
 end
 local function headline(item)
     if item.key=="preview" then return "SAMPLE PREVIEW - drag to position" end
@@ -58,23 +74,48 @@ function C.RefreshFocus()
     f:SetBackdropBorderColor(rgb[1],rgb[2],rgb[3],1)
     f.icon:SetTexture(item.service and item.service.icon or "Interface\\Icons\\INV_Misc_Note_01")
     f.sender:SetText(item.sender); f.sender:SetWidth(C.db.width-100)
-    f.age:SetText(math.max(0,math.floor(GetTime()-item.time)).."s ago")
+    local style=C.db.popupStyle or "Glass"
+    local category=C.preview and "STYLE PREVIEW" or item.kind=="strong" and "SERVICE REQUEST" or item.kind=="warning" and "RAID WARNING" or item.kind=="mention" and "MENTION" or item.kind=="summary" and "CATCH UP" or "NEW MESSAGE"
+    f.category=category
+    f.age:SetText(category.."  ·  "..age(item.time))
     f.head:SetText(headline(item)); f.head:SetWidth(C.db.width-30)
     f.original:SetWidth(C.db.width-30); f.original:SetText(C.db.showOriginal and item.text or "")
     if C.StyleText then C.StyleText(f.head,"focus"); C.StyleText(f.original,"focus") end
-    f.footer:SetShown(C.db.showOriginal)
+    f.footer:SetShown(C.db.showOriginal and style~="Minimal")
     f.whisper:SetShown(item.kind~="summary" and not C.preview)
     f.view.label:SetText(C.preview and "Sample only" or "Open inbox")
-    -- Reflow the card for the selected fonts instead of clipping large text.
-    local y=15+math.max(22,f.sender:GetStringHeight())+6
-    f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",15,-y); y=y+f.age:GetStringHeight()+10
-    f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",15,-y)
-    local headHeight=math.max(32,f.head:GetStringHeight()); f.head:SetHeight(headHeight); y=y+headHeight+8
+    f.edge:SetVertexColor(rgb[1],rgb[2],rgb[3],1)
+    f.edge:ClearAllPoints()
+    if style=="Minimal" then f.edge:SetPoint("TOPLEFT",0,0); f.edge:SetSize(3,1000)
+    else f.edge:SetPoint("TOPLEFT",0,0); f.edge:SetSize(C.db.width,2) end
+    f.avatar:SetShown(style~="Minimal"); f.avatar.letter:SetText(initials(item.sender))
+    f.avatar.letter:ClearAllPoints(); f.avatar.letter:SetPoint("CENTER",f.avatar,"CENTER",0,0); f.avatar.letter:SetWidth(style=="Spotlight" and 48 or 40)
+    f.icon:SetShown(style~="Minimal" and item.service~=nil)
+    f.avatar.letter:SetShown(item.service==nil)
+    local y
+    if style=="Spotlight" then
+        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",18,-16); f.age:SetWidth(C.db.width-36)
+        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",18,-48); f.avatar:SetSize(48,48)
+        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",80,-48); f.sender:SetWidth(C.db.width-98)
+        local headlineY=48+math.max(22,f.sender:GetStringHeight())+8
+        f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",80,-headlineY); f.head:SetWidth(C.db.width-98); C.StyleText(f.head,"section"); f.head:Show()
+        f.head:SetHeight(math.max(26,f.head:GetStringHeight())); y=math.max(108,headlineY+f.head:GetHeight()+12)
+    else
+        local x=style=="Minimal" and 18 or 72
+        f.avatar:ClearAllPoints(); f.avatar:SetPoint("TOPLEFT",18,-18); f.avatar:SetSize(40,40)
+        f.sender:ClearAllPoints(); f.sender:SetPoint("TOPLEFT",x,-18); f.sender:SetWidth(C.db.width-x-18)
+        f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",x,-18-math.max(20,f.sender:GetStringHeight())-4); f.age:SetWidth(C.db.width-x-18)
+        y=math.max(style=="Minimal" and 62 or 78,18+f.sender:GetStringHeight()+f.age:GetStringHeight()+14)
+        f.head:SetShown(item.kind=="strong" or item.kind=="warning" or not C.db.showOriginal)
+        if f.head:IsShown() then f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",18,-y); f.head:SetWidth(C.db.width-36); f.head:SetHeight(math.max(26,f.head:GetStringHeight())); y=y+f.head:GetHeight()+10 end
+    end
+    f.icon:ClearAllPoints(); f.icon:SetPoint("CENTER",f.avatar,"CENTER",0,0); f.icon:SetSize(style=="Spotlight" and 32 or 26,style=="Spotlight" and 32 or 26)
     if C.db.showOriginal then
-        f.original:ClearAllPoints(); f.original:SetPoint("TOPLEFT",15,-y)
-        local bodyHeight=(C.db.focusFontSize or 14)*3+(C.db.lineSpacing or 0)*2
+        f.original:ClearAllPoints(); f.original:SetPoint("TOPLEFT",18,-y); f.original:SetWidth(C.db.width-36)
+        local lines=style=="Minimal" and 2 or 3
+        local bodyHeight=(C.db.focusFontSize or 14)*lines+(C.db.lineSpacing or 0)*(lines-1)
         f.original:SetHeight(bodyHeight); y=y+bodyHeight+8
-        f.footer:ClearAllPoints(); f.footer:SetPoint("TOPLEFT",15,-y); f.footer:SetWidth(C.db.width-30); y=y+f.footer:GetStringHeight()+10
+        if style~="Minimal" then f.footer:ClearAllPoints(); f.footer:SetPoint("TOPLEFT",18,-y); f.footer:SetWidth(C.db.width-36); y=y+f.footer:GetStringHeight()+10 end
     end
     local actionHeight=28
     for _,b in ipairs({f.whisper,f.view,f.dismiss}) do actionHeight=math.max(actionHeight,b.label:GetStringHeight()+14) end
@@ -83,7 +124,9 @@ function C.RefreshFocus()
     f.whisper:ClearAllPoints(); f.whisper:SetPoint("TOPLEFT",14,f.actionsY)
     f.view:ClearAllPoints(); f.view:SetPoint("TOPLEFT",98,f.actionsY)
     f.dismiss:ClearAllPoints(); f.dismiss:SetPoint("TOPRIGHT",-14,f.actionsY)
-    f:SetHeight(y+actionHeight+12); f:Show()
+    f:SetHeight(y+actionHeight+16)
+    if style=="Minimal" then f.edge:SetHeight(f:GetHeight()) end
+    f:Show()
 end
 -- Pooled settings widgets keep repeated category changes bounded.
 local function canvas(parent,w,h,x,y)
@@ -118,8 +161,63 @@ end
 local function rowButton(body,s,fn)
     local b=pooled(body,"button",function() return button(body,"",0,0,body.width-10,function() end) end)
     b:ClearAllPoints(); b:SetPoint("TOPLEFT",0,body.y); b:SetWidth(body.width-10); b.label:SetWidth(body.width-28); b.label:SetText(s)
+    if b.chevron then b.chevron:Hide() end
     local height=math.max(28,b.label:GetStringHeight()+14); b:SetHeight(height)
     b:SetScript("OnClick",fn); body.y=body.y-height-(C.LayoutGap and C.LayoutGap(4,8) or 8); return b
+end
+local function personRow(body,thread,selected,fn)
+    local row=pooled(body,"person",function()
+        local r=frame("Button",body,body.width-8,76)
+        r.avatar=frame("Frame",r,32,32); r.avatar:SetPoint("TOPLEFT",10,-12); C.StyleFrame(r.avatar,"avatar")
+        r.initial=text(r.avatar,"",0,-6,32,20); r.initial:SetJustifyH("CENTER")
+        r.name=text(r,"",52,-10,body.width-68,14)
+        r.snippet=text(r,"",52,-33,body.width-68,11)
+        r.meta=text(r,"",52,-52,body.width-68,11)
+        r.badge=text(r,"",0,-10,38,11); r.badge:ClearAllPoints(); r.badge:SetPoint("TOPRIGHT",-8,-10); r.badge:SetJustifyH("RIGHT")
+        return r
+    end)
+    local compact=C.db.panelStyle=="Clean rows"
+    local nameY=compact and 10 or 12
+    local nameHeight=(C.db.baseFontSize or 13)+4
+    local smallHeight=(C.db.smallFontSize or 11)+4
+    local snippetY=nameY+nameHeight+(compact and 3 or 6)
+    local metaY=snippetY+smallHeight+(compact and 3 or 5)
+    local height=metaY+smallHeight+(compact and 8 or 10)
+    row:ClearAllPoints(); row:SetPoint("TOPLEFT",0,body.y); row:SetSize(body.width-8,height)
+    C.StyleFrame(row,selected and "active" or "flat")
+    row.initial:SetText(initials(thread.sender)); C.StyleText(row.name,"body"); C.StyleText(row.snippet,"small"); C.StyleText(row.meta,"meta"); C.StyleText(row.badge,"accent")
+    row.name:ClearAllPoints(); row.name:SetPoint("TOPLEFT",52,-nameY)
+    row.name:SetWidth(body.width-78-(thread.unread>0 and 36 or 0)); row.name:SetText(thread.sender); row.name:SetHeight(nameHeight)
+    row.snippet:ClearAllPoints(); row.snippet:SetPoint("TOPLEFT",52,-snippetY)
+    row.snippet:SetText((thread.last or ""):gsub("|H.-|h(.-)|h","%1"):gsub("[%c]"," ")); row.snippet:SetHeight((C.db.smallFontSize or 11)+4)
+    row.meta:ClearAllPoints(); row.meta:SetPoint("TOPLEFT",52,-metaY); row.meta:SetHeight(smallHeight)
+    row.meta:SetText((thread.draft and thread.draft~="" and "Draft · " or "")..age(thread.updated))
+    row.badge:SetText(thread.unread>0 and (thread.unread>99 and "99+" or tostring(thread.unread)) or "")
+    row:SetScript("OnClick",fn); body.y=body.y-height-4
+end
+local function messageRow(body,message,sender)
+    local bubble=pooled(body,"message",function()
+        local r=frame("Frame",body,300,70)
+        r.meta=text(r,"",12,-10,270,11); r.message=text(r,"",12,-30,270,14)
+        r.rule=r:CreateTexture(nil,"BORDER"); r.rule:SetTexture(white); r.rule:SetPoint("BOTTOMLEFT",0,0)
+        return r
+    end)
+    local clean=C.db.panelStyle=="Clean rows"
+    local maxWidth=clean and body.width-8 or math.floor((body.width-12)*0.84)
+    C.StyleText(bubble.meta,"meta"); C.StyleText(bubble.message,"message")
+    bubble.meta:SetText((message.outgoing and "You" or sender).."  ·  "..age(message.time))
+    bubble.message:SetWidth(maxWidth-24); bubble.message:SetText(message.text)
+    local measured=bubble.message.GetStringWidth and bubble.message:GetStringWidth() or maxWidth-24
+    local width=clean and maxWidth or math.max(128,math.min(maxWidth,measured+28))
+    bubble.meta:SetWidth(width-24); bubble.message:SetWidth(width-24)
+    local metaHeight=bubble.meta:GetStringHeight()
+    bubble.message:ClearAllPoints(); bubble.message:SetPoint("TOPLEFT",12,-18-metaHeight)
+    local height=28+metaHeight+bubble.message:GetStringHeight()
+    bubble:SetSize(width,height); bubble:ClearAllPoints()
+    bubble:SetPoint("TOPLEFT",not clean and message.outgoing and body.width-width-8 or 0,body.y)
+    C.StyleFrame(bubble,clean and "flat" or message.outgoing and "messageOut" or "messageIn")
+    local p=C.Palette(); bubble.rule:SetVertexColor(p.hairline[1],p.hairline[2],p.hairline[3],1); bubble.rule:SetSize(width,1); bubble.rule:SetShown(clean)
+    body.y=body.y-height-(clean and 4 or C.LayoutGap(6,10))
 end
 local function changed()
     C.Reconcile(C.session)
@@ -165,6 +263,10 @@ local function choice(body,title,key,options,obj)
         local nextIndex=1; for i,v in ipairs(options) do if v==obj[key] then nextIndex=i%#options+1 end end
         obj[key]=options[nextIndex]; b.label:SetText(title..": "..tostring(obj[key])); changed()
     end)
+    if not b.chevron then b.chevron=text(b,"›",0,0,20,16); b.chevron:ClearAllPoints(); b.chevron:SetPoint("RIGHT",-8,0) end
+    b.chevron:Show(); C.StyleText(b.chevron,"accent")
+    local oldHeight=b:GetHeight(); b.label:SetWidth(body.width-52)
+    local height=math.max(28,b.label:GetStringHeight()+14); b:SetHeight(height); body.y=body.y-(height-oldHeight)
 end
 local function finishBody(body)
     body:SetHeight(math.max(body.viewHeight,-body.y+20)); body.scrollbar:SetMinMaxValues(0,math.max(0,body:GetHeight()-body.viewHeight)); body.scrollbar:SetValue(0)
@@ -261,20 +363,29 @@ function C.RenderSettings(category)
     C.settingCategory=category or C.settingCategory or "Conversations"; local b=C.settings.body; clear(b)
     local palette=C.Palette()
     for cat,tab in pairs(C.settings.tabs) do
-        C.StyleFrame(tab,"button")
-        if cat==C.settingCategory then tab:SetBackdropBorderColor(palette.accent[1],palette.accent[2],palette.accent[3],1) end
+        C.StyleFrame(tab,cat==C.settingCategory and "active" or "flat")
+        C.StyleText(tab.label,cat==C.settingCategory and "accent" or "button")
     end
     if C.settingCategory=="Conversations" then
         label(b,"A calmer place to talk")
-        label(b,"Converse keeps session conversations separate from normal chat. Only preferences and services survive a reload.",true)
+        label(b,"Conversations and unsent drafts are saved locally for this character until you clear them. There is no automatic expiry.",true)
+        if C.session.historyWarning then label(b,C.session.historyWarning,true) end
         check(b,"Enable Converse","enabled"); check(b,"Show minimap launcher","minimap")
         check(b,"Send replies with Enter (Shift+Enter for a new line)","enterToSend")
-        step(b,"People kept in inbox","inboxLimit",20,200,20); step(b,"Messages per conversation","messageLimit",10,100,10)
-        label(b,"Unsent replies are kept if you lower the inbox limit. Send or clear those drafts to free their places.",true)
+        step(b,"Conversations per page","inboxLimit",20,200,20); step(b,"Messages per page","messageLimit",10,100,10)
+        label(b,"Page sizes only change how much is drawn at once. Older conversations, messages, and drafts remain saved.",true)
         label(b,"Inbox keybinding",false); label(b,"Open Game Menu > Key Bindings > Converse to bind the inbox and dismiss actions. No key is assigned automatically.",true)
         rowButton(b,"Replay first-time setup",function() C.settings:Hide(); C.ShowSetup(1) end)
-        rowButton(b,"Clear session conversations",function() C.confirmClear=not C.confirmClear; if C.confirmClear then C.RenderSettings("Conversations") end end)
-        if C.confirmClear then rowButton(b,"Confirm: clear inbox now",function() C.session=C.NewSession(C.db,C.session.player); C.confirmClear=nil; C.RefreshFocus(); C.RefreshInbox(); C.RenderSettings("Conversations") end) end
+        rowButton(b,"Clear history",function() C.confirmClear=true; C.RenderSettings("Conversations") end)
+        if C.confirmClear then
+            label(b,"Delete all saved conversations and unsent drafts for this character? This cannot be undone. Your settings and offers are kept.",true)
+            rowButton(b,"Delete conversations and drafts",function()
+                C.ClearHistory(C.session); C.selected=nil; C.inboxPage=1; C.messagePages={}; C.preview=nil; C.confirmClear=nil
+                local reply=C.inbox.reply; reply.binding=true; reply.editor.boundKey=nil; reply.editor:SetText(""); reply.binding=nil; reply.editor:ClearFocus(); reply:Hide()
+                C.RefreshFocus(); C.RefreshInbox(); C.RenderSettings("Conversations")
+            end)
+            rowButton(b,"Cancel",function() C.confirmClear=nil; C.RenderSettings("Conversations") end)
+        end
     elseif C.settingCategory=="Attention" then
         label(b,"What interrupts you")
         check(b,"Direct whispers","whispers"); check(b,"Character-name mentions","mentions"); check(b,"Raid warnings (highest priority)","raid")
@@ -288,6 +399,7 @@ function C.RenderSettings(category)
     elseif C.settingCategory=="Appearance" then appearance(b)
     else tester(b) end
     finishBody(b)
+    if C.settingCategory=="Conversations" and C.confirmClear then b.scrollbar:SetValue(math.max(0,b:GetHeight()-b.viewHeight)) end
 end
 -- These are alternative main views, not overlapping dialogs. Hiding the old
 -- view also commits focused edits through its OnHide handler.
@@ -303,9 +415,14 @@ end
 function C.RefreshComposer()
     local ui=C.inbox and C.inbox.reply
     if not ui then return end
+    if C.panelPreview then
+        ui.editor:ClearFocus(); ui.editor.boundKey=nil; ui.binding=true; ui.editor:SetText("Your reply belongs right here."); ui.binding=nil
+        ui.editor:EnableMouse(false); ui.recipient:SetText("STYLE PREVIEW  ·  sample conversation"); ui.status:SetText("Preview only. No messages are sent or saved."); ui.send:SetEnabled(false); ui:Show(); return
+    end
+    ui.editor:EnableMouse(true)
     local thread=C.session.threads[C.selected or ""]
     if not thread then ui.editor:ClearFocus(); ui.editor.boundKey=nil; ui:Hide(); return end
-    C.CheckReplyTimeout(thread,GetTime())
+    if not C.CheckReplyTimeout(thread,GetTime()) then C.SaveHistoryThread(C.session,thread) end
     if ui.editor.boundKey~=thread.key then ui.editor:ClearFocus() end
     ui.editor.boundKey=thread.key
     local draft=thread.draft or ""
@@ -327,12 +444,14 @@ function C.RefreshComposer()
     ui:Show()
 end
 function C.SendCurrentReply()
+    if C.panelPreview then return false end
     local ui=C.inbox.reply; local thread=C.session.threads[ui.editor.boundKey or ""]
     if not thread or thread.key~=C.selected then return false end
     local text=ui.editor:GetText(); thread.draft=text
     local sent,reason=C.SendReply(thread,text)
     if sent then C.followReply=true end
     if not sent then thread.replyError=reason end
+    C.SaveHistoryThread(C.session,thread)
     C.RefreshComposer()
     return sent
 end
@@ -340,25 +459,42 @@ function C.RefreshInbox()
     if not C.inbox or not C.inbox:IsShown() then return end
     local detail=C.inbox.detail
     local oldScroll=detail.scroller:GetVerticalScroll()
+    local selectedKey=C.panelPreview and (C.previewSelection or "sample:avery") or C.selected
     local previousKey=detail.threadKey
-    local following=previousKey~=C.selected or C.followReply or oldScroll>=math.max(0,detail:GetHeight()-detail.viewHeight)-24
+    local manual=C.manualMessagePage; C.manualMessagePage=nil
+    local readingLatest=not C.messagePages or not C.messagePages[selectedKey or ""] or C.messagePages[selectedKey]>= (detail.pageCount or 1)
+    local following=not manual and (previousKey~=selectedKey or C.followReply or readingLatest and oldScroll>=math.max(0,detail:GetHeight()-detail.viewHeight)-24)
     local b=C.inbox.people; clear(b)
-    local list={}; for _,key in ipairs(C.session.order) do local t=C.session.threads[key]; if C.inboxFilter=="All" or t.status==C.inboxFilter then list[#list+1]=t end end
-    table.sort(list,function(a,b) return a.updated>b.updated end)
-    if #list==0 then label(b,"No conversations yet.",true); label(b,"Messages received since this login or reload appear here, including character and Battle.net whispers. Earlier chat is not imported.",true) end
-    for _,t in ipairs(list) do
+    local query=C.Identity(C.inboxSearch or "")
+    local threads=C.panelPreview and C.previewThreads or C.session.threads
+    local order=C.panelPreview and {"sample:avery","sample:mara","sample:finn"} or C.session.order
+    local list={}; for _,key in ipairs(order) do local t=threads[key]; if C.panelPreview or (C.inboxFilter=="All" or t.status==C.inboxFilter) and C.Identity(t.sender):find(query,1,true) then list[#list+1]=t end end
+    table.sort(list,function(a,b) return a.updated>b.updated or a.updated==b.updated and a.key<b.key end)
+    if C.session.historyWarning then label(b,C.session.historyWarning,true) end
+    local pages=math.max(1,math.ceil(#list/C.db.inboxLimit))
+    C.inboxPage=math.max(1,math.min(pages,C.inboxPage or 1))
+    if pages>1 then
+        label(b,"Page "..C.inboxPage.." of "..pages,true)
+        if C.inboxPage>1 then rowButton(b,"Previous conversations",function() C.inboxPage=C.inboxPage-1; C.RefreshInbox() end) end
+        if C.inboxPage<pages then rowButton(b,"More conversations",function() C.inboxPage=C.inboxPage+1; C.RefreshInbox() end) end
+    end
+    if #list==0 then label(b,query~="" and "No matching people." or "Your conversations live here.",true); label(b,"New whispers and mentions are saved here, including character and Battle.net chat. Older normal-chat scrollback is not imported.",true) end
+    for index=(C.inboxPage-1)*C.db.inboxLimit+1,math.min(#list,C.inboxPage*C.db.inboxLimit) do
+        local t=list[index]
         local key=t.key
-        rowButton(b,t.sender..(t.unread>0 and "  ("..t.unread..")" or ""),function() C.selected=key; t.unread=0; C.RefreshInbox() end)
-        label(b,t.status.."  |  "..math.max(0,math.floor(GetTime()-t.updated)).."s ago",true)
+        personRow(b,t,key==selectedKey,function()
+            if C.panelPreview then C.previewSelection=key else C.selected=key; t.unread=0; C.SaveHistoryThread(C.session,t) end
+            C.RefreshInbox()
+        end)
     end
     finishBody(b)
-    local d=C.inbox.detail; clear(d); local t=C.session.threads[C.selected or ""]
+    local d=C.inbox.detail; clear(d); local t=threads[selectedKey or ""]
+    C.inbox.peerName:SetText(t and t.sender or "Your messages")
+    C.inbox.setupButton.label:SetText(C.panelPreview and "My chats" or "Setup")
+    C.inbox.peerMeta:SetText(C.panelPreview and "STYLE PREVIEW  ·  sample data" or t and ((t.transport=="bnet" and "Battle.net" or "Character").."  ·  "..t.status) or "A quieter place to keep in touch")
+    C.inbox.dismissPeer:SetShown(t~=nil and not C.panelPreview)
+    C.inbox.dismissPeer.label:SetText(t and t.status=="Dismissed" and "Reopen" or "Dismiss")
     if t then
-        label(d,t.sender); label(d,t.status.."  |  "..(t.transport=="bnet" and "Battle.net" or "Character").."  |  Session only",true)
-        rowButton(d,"Reply here",function() C.OpenWhisper(t.sender,t.service and t.service.draft or "",t) end)
-        rowButton(d,t.status=="Dismissed" and "Reopen conversation" or "Dismiss conversation",function()
-            if t.status=="Dismissed" then t.status="New" else C.Dismiss(C.session,t.key) end; C.RefreshInbox(); C.RefreshFocus()
-        end)
         local requests={}; for _,request in pairs(t.requests) do requests[#requests+1]=request end
         table.sort(requests,function(a,b) return a.time<b.time end)
         for _,request in ipairs(requests) do
@@ -367,21 +503,33 @@ function C.RefreshInbox()
             if request.latest~=request.text then label(d,"Latest repeat: "..request.latest,true) end
             label(d,request.reason,true)
         end
-        for _,m in ipairs(t.messages) do
-            label(d,(m.outgoing and "You" or t.sender).."  |  "..math.max(0,math.floor(GetTime()-m.time)).."s ago",true)
-            local tx=label(d,m.text,true); local oldHeight=tx:GetStringHeight(); C.StyleText(tx,"message"); d.y=d.y-math.max(0,tx:GetStringHeight()-oldHeight)
+        C.messagePages=C.messagePages or {}
+        local messagePages=math.max(1,math.ceil(#t.messages/C.db.messageLimit))
+        d.pageCount=messagePages
+        local page=following and messagePages or math.max(1,math.min(messagePages,C.messagePages[t.key] or messagePages))
+        C.messagePages[t.key]=page
+        if messagePages>1 then
+            label(d,"Messages · page "..page.." of "..messagePages,true)
+            if page>1 then rowButton(d,"Older messages",function() C.messagePages[t.key]=page-1; C.manualMessagePage=true; C.RefreshInbox() end) end
+            if page<messagePages then rowButton(d,"Newer messages",function() C.messagePages[t.key]=page+1; C.manualMessagePage=true; C.RefreshInbox() end) end
+        end
+        for index=(page-1)*C.db.messageLimit+1,math.min(#t.messages,page*C.db.messageLimit) do
+            local m=t.messages[index]
+            messageRow(d,m,t.sender)
         end
     else label(d,"Your conversations, in one place"); label(d,"Select a person to read the conversation and reply below. Your reply stays in Converse until you press Send or Enter.",true) end
     finishBody(d)
-    d.threadKey=C.selected; C.followReply=nil
-    d.scrollbar:SetValue(following and math.max(0,d:GetHeight()-d.viewHeight) or math.min(oldScroll,math.max(0,d:GetHeight()-d.viewHeight)))
+    d.threadKey=selectedKey; C.followReply=nil
+    d.scrollbar:SetValue(manual and 0 or following and math.max(0,d:GetHeight()-d.viewHeight) or math.min(oldScroll,math.max(0,d:GetHeight()-d.viewHeight)))
     C.RefreshComposer()
 end
 function C.OpenWhisper(sender,draft,target)
+    C.panelPreview=nil
     local key=target and target.key or target and target.transport=="bnet" and target.bnetAccountID and "bn:"..target.bnetAccountID or C.Identity(sender)
     local thread=C.session.threads[key]
     if not thread then return false end
     if not thread.draft or thread.draft=="" then thread.draft=draft or "" end
+    C.SaveHistoryThread(C.session,thread)
     C.selected=key
     if C.inboxFilter~="All" and C.inboxFilter~=thread.status then C.inboxFilter="All"; C.inbox.filter.label:SetText("All") end
     showPanel(C.inbox); C.RefreshInbox()
@@ -390,11 +538,24 @@ function C.OpenWhisper(sender,draft,target)
     return true
 end
 function C.ToggleInbox(key)
+    local wasPreview=C.panelPreview; C.panelPreview=nil
     if not C.db.setupComplete then C.ShowSetup(C.db.setupStep); return end
-    if C.inbox:IsShown() and not key then C.inbox:Hide(); return end
-    if key then C.selected=key end
+    if C.inbox:IsShown() and not key and not wasPreview then C.inbox:Hide(); return end
+    if key then C.selected=key; C.inboxPage=1 end
     showPanel(C.inbox)
     C.RefreshInbox()
+end
+function C.PreviewChatPanel()
+    local now=C.Now()
+    C.previewThreads={
+        ["sample:avery"]={key="sample:avery",sender="Avery",transport="character",status="New",unread=2,updated=now,last="See you by the fountain.",requests={},messages={
+            {text="Hey! Are you free to meet up?",time=now-90},
+            {text="Absolutely. Give me a minute to finish here.",outgoing=true,time=now-60},
+            {text="Perfect. See you by the fountain.",time=now-20}}},
+        ["sample:mara"]={key="sample:mara",sender="Mara",status="Replied",unread=0,updated=now-160,last="Thanks for the enchant!",requests={},messages={{text="Thanks for the enchant!",time=now-160}}},
+        ["sample:finn"]={key="sample:finn",sender="Finn",status="New",unread=1,updated=now-320,last="Ready when you are.",requests={},messages={{text="Ready when you are.",time=now-320}}}
+    }
+    C.panelPreview=true; C.previewSelection="sample:avery"; showPanel(C.inbox); C.RefreshInbox()
 end
 function C.RunDemo(kind)
     local event={event="CHAT_MSG_WHISPER",group="whisper",sender="Example-Realm",text="Hey! Got a moment for a quick chat?",channel="Trade",combat=C.session.combat}
@@ -421,6 +582,7 @@ function C.RunDemo(kind)
     return result
 end
 function C.ShowSetup(page)
+    C.panelPreview=nil
     C.db.setupStep=math.max(1,math.min(4,tonumber(page) or 1))
     if InCombatLockdown and InCombatLockdown() then C.pendingSetup=true; return end
     C.pendingSetup=nil
@@ -431,7 +593,7 @@ function C.ShowSetup(page)
         label(b,"Notice a message. Reply to the person. Keep the conversation together.",true)
         label(b,"A small card brings whispers and mentions into view. Your inbox keeps each person's messages in one place, so you can follow up without reading every line of chat.",true)
         check(b,"Notify me about direct whispers","whispers"); check(b,"Notify me when my character is mentioned","mentions"); check(b,"Show raid warnings first","raid"); check(b,"Play alert sounds","sound")
-        label(b,"Preferences save automatically. Conversation history lasts only for this login session. Your normal chat frames stay available.",true)
+        label(b,"Your conversations and drafts stay saved locally until you clear them in Settings. Your normal chat frames stay available.",true)
     elseif C.setupPage==2 then
         label(b,"Make Converse comfortable to read")
         label(b,"Choose a look, then show the sample card and drag it where you want messages to appear. Everything here is a preview; nothing is sent.",true)
@@ -465,12 +627,16 @@ function C.ShowSetup(page)
 end
 function C.CreateUI()
     local f=frame("Frame",UIParent,380,212); C.focus=f; f:SetFrameStrata("HIGH"); movable(f,true)
-    f.icon=f:CreateTexture(nil,"ARTWORK"); f.icon:SetSize(24,24); f.icon:SetPoint("TOPLEFT",14,-14)
+    f.shadow=shadow(f)
+    f.edge=f:CreateTexture(nil,"BORDER"); f.edge:SetTexture(white)
+    f.avatar=frame("Frame",f,40,40); C.StyleFrame(f.avatar,"avatar")
+    f.avatar.letter=text(f.avatar,"",0,-9,40,20); f.avatar.letter:SetJustifyH("CENTER")
+    f.icon=f.avatar:CreateTexture(nil,"ARTWORK"); f.icon:SetSize(24,24); f.icon:SetPoint("CENTER")
     f.sender=text(f,"",48,-15,260,13); f.age=text(f,"",15,-44,320,11)
     f.head=text(f,"",15,-66,350,14); f.head:SetHeight(36)
     f.original=text(f,"",15,-106,350,14); f.original:SetHeight(42)
     f.footer=text(f,"Full message and history in inbox",15,-150,270,10)
-    f.whisper=button(f,"Reply",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end)
+    f.whisper=primary(button(f,"Reply",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end))
     f.view=button(f,"Open inbox",98,-176,104,function() if not C.preview and C.session.current then C.ToggleInbox(C.session.current.key) end end)
     f.dismiss=button(f,"Dismiss",210,-176,76,C.DismissFocus)
     local function hover(value) C.focusHovered=value end
@@ -481,27 +647,38 @@ function C.CreateUI()
         if not hovered then C.focusElapsed=(C.focusElapsed or 0)+elapsed end
         f:SetAlpha(hovered and 1 or math.max(0,math.min(1,C.db.duration-(C.focusElapsed or 0))))
         if (C.focusElapsed or 0)>=C.db.duration then if C.preview then C.preview=nil else C.Advance(C.session) end; C.focusItem=nil; C.RefreshFocus() end
-        local item=C.preview or C.session.current; if item then f.age:SetText(math.max(0,math.floor(GetTime()-item.time)).."s ago") end
+        local item=C.preview or C.session.current; if item then f.age:SetText((f.category or "NEW MESSAGE").."  ·  "..age(item.time)) end
     end); f:Hide()
-    local inbox=frame("Frame",UIParent,820,660); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox)
-    text(inbox,"Converse",22,-20,220,22); text(inbox,"Conversations stay here for this session.",22,-50,520,12)
-    button(inbox,"Setup",490,-18,100,function() C.ShowSetup(1) end)
-    button(inbox,"Settings",600,-18,100,function() C.OpenSettings() end); button(inbox,"Close",710,-18,90,function() inbox:Hide() end)
-    C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,210,function()
+    local inbox=frame("Frame",UIParent,900,660); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox); inbox.shadow=shadow(inbox)
+    text(inbox,"Converse",22,-20,220,22); text(inbox,"PRIVATE  ·  SAVED LOCALLY",22,-51,252,11)
+    inbox.peerName=text(inbox,"Your messages",300,-22,246,20); inbox.peerName:SetHeight(28)
+    inbox.peerMeta=text(inbox,"A quieter place to keep in touch",300,-52,260,11)
+    inbox.rail=frame("Frame",inbox,268,540); inbox.rail:SetPoint("TOPLEFT",12,-112); C.StyleFrame(inbox.rail,"rail")
+    inbox.setupButton=button(inbox,"Setup",570,-18,100,function() if C.panelPreview then C.ToggleInbox() else C.ShowSetup(1) end end)
+    button(inbox,"Settings",680,-18,100,function() C.OpenSettings() end); button(inbox,"Close",790,-18,90,function() inbox:Hide(); C.panelPreview=nil end)
+    C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,252,function()
         local options={"All","New","Replied","Dismissed","Possible Leads"}; local idx=1; for i,v in ipairs(options) do if C.inboxFilter==v then idx=i%#options+1 end end; C.inboxFilter=options[idx]; C.inbox.filter.label:SetText(C.inboxFilter); C.RefreshInbox()
     end); inbox.filter=filter
-    text(inbox,"Read above. Reply below. Your recipient stays selected.",260,-87,500,12)
-    inbox.people=canvas(inbox,224,520,22,-120); inbox.detail=canvas(inbox,530,330,264,-120)
-    local reply=frame("Frame",inbox,530,172); inbox.reply=reply; reply:SetPoint("TOPLEFT",264,-470)
-    reply.recipient=text(reply,"",12,-10,500,13)
-    reply.inputBackground=frame("Frame",reply,506,74); C.StyleFrame(reply.inputBackground,"button"); reply.inputBackground:SetPoint("TOPLEFT",10,-34)
-    reply.scroll=CreateFrame("ScrollFrame",nil,reply); reply.scroll:SetPoint("TOPLEFT",12,-36); reply.scroll:SetSize(502,70)
-    reply.editor=CreateFrame("EditBox",nil,reply.scroll); reply.editor:SetSize(490,70); reply.editor:SetMultiLine(true); reply.editor:SetAutoFocus(false); reply.editor:SetMaxLetters(1024)
+    inbox.searchSurface=frame("Frame",inbox,280,28); inbox.searchSurface:SetPoint("TOPLEFT",300,-79); C.StyleFrame(inbox.searchSurface,"composer")
+    inbox.search=CreateFrame("EditBox",nil,inbox); inbox.search:SetPoint("TOPLEFT",310,-79); inbox.search:SetSize(260,28); inbox.search:SetAutoFocus(false); C.StyleText(inbox.search,"body")
+    inbox.searchHint=text(inbox,"Search people",312,-86,250,12)
+    inbox.search:SetScript("OnTextChanged",function(self) C.inboxSearch=self:GetText(); C.inboxPage=1; inbox.searchHint:SetShown(C.inboxSearch==""); C.RefreshInbox() end)
+    inbox.dismissPeer=button(inbox,"Dismiss",766,-79,110,function()
+        local thread=C.session.threads[C.selected or ""]; if not thread or C.panelPreview then return end
+        if thread.status=="Dismissed" then thread.status="New" else C.Dismiss(C.session,thread.key) end
+        C.SaveHistoryThread(C.session,thread); C.RefreshInbox(); C.RefreshFocus()
+    end); inbox.dismissPeer:Hide()
+    inbox.people=canvas(inbox,252,520,22,-120); inbox.detail=canvas(inbox,574,330,300,-120)
+    local reply=frame("Frame",inbox,574,172); inbox.reply=reply; reply:SetPoint("TOPLEFT",300,-470); C.StyleFrame(reply,"composer")
+    reply.recipient=text(reply,"",12,-10,548,13)
+    reply.inputBackground=frame("Frame",reply,550,74); C.StyleFrame(reply.inputBackground,"rail"); reply.inputBackground:SetPoint("TOPLEFT",10,-34)
+    reply.scroll=CreateFrame("ScrollFrame",nil,reply); reply.scroll:SetPoint("TOPLEFT",12,-36); reply.scroll:SetSize(546,70)
+    reply.editor=CreateFrame("EditBox",nil,reply.scroll); reply.editor:SetSize(534,70); reply.editor:SetMultiLine(true); reply.editor:SetAutoFocus(false); reply.editor:SetMaxLetters(1024)
     C.StyleText(reply.editor,"message"); reply.scroll:SetScrollChild(reply.editor)
     reply.editor:SetScript("OnTextChanged",function(self)
         if reply.binding then return end
         local thread=C.session.threads[self.boundKey or ""]
-        if thread then thread.draft=self:GetText(); thread.replyError=nil end
+        if thread then thread.draft=self:GetText(); thread.replyError=nil; C.SaveHistoryDraft(C.session,thread) end
         C.RefreshComposer()
     end)
     reply.editor:SetScript("OnCursorChanged",function(_,_,y,_,height)
@@ -514,13 +691,13 @@ function C.CreateUI()
         else C.SendCurrentReply() end
     end)
     reply.editor:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
-    reply.send=button(reply,"Send",414,-120,100,C.SendCurrentReply)
-    reply.status=text(reply,"",12,-120,390,11); reply:Hide()
+    reply.send=primary(button(reply,"Send",458,-120,100,C.SendCurrentReply))
+    reply.status=text(reply,"",12,-120,434,11); reply:Hide()
     inbox:SetScript("OnHide",function() reply.editor:ClearFocus() end)
     inbox:SetScript("OnUpdate",function(_,elapsed)
         C.replyTick=(C.replyTick or 0)+elapsed
         if C.replyTick<0.5 then return end; C.replyTick=0
-        for _,thread in pairs(C.session.threads) do C.CheckReplyTimeout(thread,GetTime()) end
+        for _,thread in pairs(C.session.threads) do if not C.CheckReplyTimeout(thread,GetTime()) then C.SaveHistoryThread(C.session,thread) end end
         C.RefreshComposer()
     end)
     inbox:Hide()

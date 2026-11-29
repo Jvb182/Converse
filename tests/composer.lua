@@ -122,4 +122,64 @@ eq(C.SendReply(paused,"paused draft"),false,"paused capture cannot dispatch a me
 eq(#calls,pausedBefore,"paused guard makes no API call")
 eq(paused.draft,"paused draft","paused guard retains draft")
 C.db=nil
+local archived=bn(123); archived.key="btag:friend#1234"; archived.battleTag="Friend#1234"; archived.routeNeedsConfirmation=true
+local archivedBefore=#calls
+local archivedOK,archivedReason=C.SendReply(archived,"private restored draft")
+eq(archivedOK,false,"saved numeric Battle.net route cannot send before confirmation")
+check(archivedReason:find("confirm their current Battle.net route",1,true),"unconfirmed route explains how to resume")
+eq(#calls,archivedBefore,"unconfirmed archived route never dispatches")
+eq(archived.draft,"private restored draft","unconfirmed route preserves draft")
+-- Only the parent's fresh native identity verification clears this flag and
+-- supplies a current ID. The backend never resolves from the saved ID/name.
+archived.routeNeedsConfirmation=false; archived.bnetAccountID=987
+check(C.SendReply(archived,archived.draft),"fresh confirmed route can send")
+eq(calls[#calls][1],987,"confirmed send uses refreshed native account ID")
+local otherAccount=bn(123); otherAccount.key="btag:other#9999"; otherAccount.battleTag="Other#9999"
+check(C.SendReply(otherAccount,"different contact"),"recycled old ID can address separately verified live contact")
+eq(archived.pendingReply.target,987,"different live contact cannot retarget archived pending reply")
+-- A saved durable identity can be used immediately after reload, but only by
+-- finding that exact BattleTag in the CURRENT native friend list.
+local currentRoute=42
+BNGetNumFriends=function() return 2,1 end
+C_BattleNet.GetFriendAccountInfo=function(index)
+    if index==1 then return {battleTag="Other#9999",accountName="Same Name",bnetAccountID=123} end
+    return {battleTag="FRIEND#1234",accountName="Renamed Display",bnetAccountID=currentRoute}
+end
+C_BattleNet.GetAccountInfoByID=function() error("saved numeric IDs must never be resolved directly") end
+local savedFriend=bn(123); savedFriend.battleTag="Friend#1234"; savedFriend.routeNeedsConfirmation=true
+local resolveBefore=#calls
+check(C.ResolveBattleNetRoute(savedFriend),"saved BattleTag resolves through current native friend list")
+eq(#calls,resolveBefore,"resolving route alone never sends chat")
+eq(savedFriend.bnetAccountID,42,"current friend ID replaces historical saved ID")
+eq(savedFriend.routeNeedsConfirmation,false,"exact current friend identity confirms route")
+check(C.SendReply(savedFriend,"restored reply"),"restored durable contact can send without waiting for incoming chat")
+eq(calls[#calls][1],42,"send uses resolved current ID rather than old saved ID")
+C.AcknowledgeReply(savedFriend,"restored reply")
+currentRoute=77
+check(C.SendReply(savedFriend,"after reconnect"),"durable identity re-resolves on every explicit send")
+eq(calls[#calls][1],77,"reconnected friend uses newest native ID")
+local unmatched=bn(123); unmatched.battleTag="Missing#5555"; unmatched.routeNeedsConfirmation=false
+local unmatchedBefore=#calls
+eq(C.SendReply(unmatched,"must not reach recycled ID"),false,"missing BattleTag match blocks even previously confirmed route")
+eq(#calls,unmatchedBefore,"missing tag never falls back to saved ID or same display name")
+eq(unmatched.draft,"must not reach recycled ID","failed identity resolution retains draft")
+eq(unmatched.routeNeedsConfirmation,true,"missing identity revokes old route confirmation")
+local getFriend=C_BattleNet.GetFriendAccountInfo
+C_BattleNet.GetFriendAccountInfo=nil
+local unavailable=bn(123); unavailable.battleTag="Friend#1234"; unavailable.routeNeedsConfirmation=true
+eq(C.SendReply(unavailable,"blocked without native list"),false,"unavailable resolver cannot authorize restored route")
+unavailable.routeNeedsConfirmation=false
+check(C.SendReply(unavailable,"fresh event route"),"unavailable resolver permits explicitly fresh live route")
+eq(calls[#calls][1],123,"fresh live route uses current event ID when resolver unavailable")
+C_BattleNet.GetFriendAccountInfo=getFriend
+local countFriends=BNGetNumFriends; BNGetNumFriends=function() error("friend list unavailable") end
+local listError=bn(999); listError.battleTag="Friend#1234"; listError.routeNeedsConfirmation=false
+local listBefore=#calls
+eq(C.SendReply(listError,"cannot verify now"),false,"native friend list error does not trust stale numeric route")
+eq(#calls,listBefore,"native friend list error never dispatches")
+BNGetNumFriends=countFriends
+local numericArchive=bn(123); numericArchive.routeNeedsConfirmation=true
+local numericOK,numericReason=C.SendReply(numericArchive,"numeric-only archived reply")
+eq(numericOK,false,"numeric-only archive remains isolated")
+check(numericReason:find("current live conversation",1,true),"numeric archive points to current live conversation")
 print("PASS: "..n.." direct composer checks (modern/legacy APIs, pending/echo/timeout semantics)")
