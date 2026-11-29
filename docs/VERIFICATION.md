@@ -1,4 +1,4 @@
-# Converse 0.1.2 verification
+# Converse 0.2.0 verification
 
 ## Client evidence
 
@@ -18,7 +18,17 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **189 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 122 mocked UI/runtime checks (including registration checks across simulated reloads), and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **453 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 139 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, and 153 appearance checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.2.0 guided setup, appearance, and professions
+
+The owner found the raw tester form in setup confusing and requested broader customization and support for all professions. Setup now uses friendly scenario buttons, plain outcomes, a labeled sample card, and a direct Open my inbox finish action. Raw sender/channel/event fields live in the optional advanced tester. Samples leave real history, queue, status, and sound untouched.
+
+Appearance now covers five palettes, four stock font paths with fallback, independent typography roles, native-picker custom colors, outlines/shadows/spacing/density, independent scales, opacity, and borders. UI tests verify real widget styling and control callbacks, card reflow for large fonts, and non-overlapping minimum-width actions. Appearance tests cover palette contrast, persistence, clamping, color-picker preview/cancel, and scoped reset. Real font rendering and native picker presentation remain unobserved.
+
+The shared matcher now uses the profession module. Sixteen templates cover fourteen professions plus custom offers and the optional Arcanite recipe. Each offer has editable names/action words, broad profession matching, and service/goods/both modes. Pure tests exercise every profession, named recipes, finished goods, seller/price/contradiction handling, specific-versus-broad matches, safe cloning, and existing Arcanite regressions. No automatic profession or recipe discovery is claimed.
+
+In game, replay Setup, try a sample whisper, choose a Light theme and larger font, check the card and inbox, add a Blacksmithing or Enchanting offer, and test its matching mode. Verify your preferred colors and font at normal UI scale. All other live event/composer/coexistence checks below still apply.
 
 ## 0.1.2 first-run correction
 

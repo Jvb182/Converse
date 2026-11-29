@@ -1,4 +1,5 @@
 local C={}; assert(loadfile("Core.lua"))("Converse",C)
+assert(loadfile("Professions.lua"))("Converse",C)
 local n=0
 local function eq(a,b,label) assert(a==b,(label or "value")..": expected "..tostring(b)..", got "..tostring(a)); n=n+1 end
 local db=C.Preferences({servicesEnabled=true})

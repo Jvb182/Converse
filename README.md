@@ -7,7 +7,7 @@ Converse works on its own. It owns its windows and leaves Blizzard, FlareUI, and
 ## Start here
 
 1. Install the release ZIP so `Interface/AddOns/Converse/Converse.toc` exists. Enable Converse at character selection.
-2. First-run setup opens after entering the world, outside combat. Type `/converse` or click the minimap launcher to resume if you close it. Choose interruptions, position a sample card, optionally configure a service, then try a safe test message.
+2. First-run setup opens after entering the world, outside combat. Type `/converse` or click the minimap launcher to resume if you close it. Choose interruptions, try a theme and font, position a sample card, optionally add offers, then try a sample conversation.
 3. Open the conversation inbox from `/converse` or the minimap launcher. Right-click the launcher for settings. An optional inbox binding is available in the game's keybinding settings.
 
 Whispers and character-name mentions work without offering a service. Setup can be skipped and replayed using the **Setup** button at the top of the inbox or Settings. Unfinished setup remembers your step across reloads; explicit Skip or Finish stops automatic prompts. No keybinding is taken automatically.
@@ -22,11 +22,15 @@ One Focus card shows the important message, its sender and category, and actions
 
 Reply opens the game's normal whisper composer with the correct recipient and an editable draft. **You send the message.** Opening or cancelling a draft does not mark a request Replied; an actual outgoing whisper does. Converse never automatically advertises or sends chat.
 
-## Optional services
+## Any profession, recipe, or custom offer
 
-Enable Transmute: Arcanite in Services, choose Available, On cooldown, or Off duty, and edit its aliases and reply text. Add other services through settings without editing Lua.
+In Services, use **Add a profession, recipe, or custom offer**. Templates cover Alchemy, Blacksmithing, Enchanting, Engineering, Herbalism, Inscription, Jewelcrafting, Leatherworking, Mining, Skinning, Tailoring, Cooking, Fishing, and First Aid. A custom template covers other offers; Arcanite remains one optional recipe example. Templates are starting points, not automatic profession or recipe discovery.
 
-The matcher recognizes buyer intent, shorthand such as `xmute`, and the typo `transumution`. It distinguishes selling, buying finished bars, price checks, and uncertain messages. For example:
+Select your offer and edit its name, matching names, service words, and reply draft. Add multiple offers for different recipes, enchants, cooldowns, or items without editing Lua. Choose whether each offer finds **people hiring your service**, **buyers for finished goods**, or **both**. Profession-wide offers can recognize `LF blacksmith` without requiring the word `craft`; specific recipes can require service intent so an item buyer is not mistaken for someone hiring a crafter. Gathering templates start in goods mode; add the names of the resources you sell.
+
+Turn on matching when ready. Available shows clear requests as cards; On cooldown and Off duty keep matches quiet. All drafts remain editable and never send themselves.
+
+The matcher recognizes buyer intent, preserves visible item-link names, and keeps sellers, price checks, and contradictory intent quiet. For the optional Arcanite service example, shorthand and typo matching work like this:
 
 | Message | Result when available |
 | --- | --- |
@@ -36,11 +40,13 @@ The matcher recognizes buyer intent, shorthand such as `xmute`, and the typo `tr
 | `WTB Arcanite Bars x10` | No transmute-service alert |
 | `How much is an Arcanite transmute?` | Possible lead, no interruption |
 
-Availability is manual in this release. The message tester uses the actual classifier and explains its result without sending chat or creating live conversations.
+Availability is manual in this release. Setup ends with friendly, one-click whisper/mention examples and an optional offer example. The technical message tester is tucked under **Test & Help > Advanced: test a specific message**. Both use the actual classifier without sending chat or creating live conversations.
 
 ## Make it yours
 
-Settings organize conversation behavior, attention rules, optional services, appearance, and testing/help. Configure message types and monitored channels; combat behavior and optional sound; card position, duration, width, scale, text and background; inbox retention; minimap visibility; and service aliases and drafts. Preview changes safely before using live chat. Preferences save automatically.
+Appearance includes five full themes (Charcoal, Midnight, Light, Parchment, High contrast), four game fonts, and independent sizes for interface controls, messages, card text, titles, and secondary text. Tune outlines, shadows, line spacing, comfortable/compact density, borders, window/card opacity, and separate inbox/settings/card scales. Customize background, text, border, and accent colors with the native picker or return to theme colors. Larger card text reflows its frame and actions.
+
+Attention, services, conversation retention, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
 
 **Privacy:** conversation and public-message history, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
 

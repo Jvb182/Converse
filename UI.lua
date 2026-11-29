@@ -4,15 +4,18 @@ local colors={teal={0.25,0.85,0.75},gold={1,0.76,0.34},blue={0.35,0.65,1},purple
 local function frame(kind,parent,w,h)
     local f=CreateFrame(kind or "Frame",nil,parent,"BackdropTemplate"); f:SetSize(w,h)
     f:SetBackdrop({bgFile=white,edgeFile=white,edgeSize=1})
-    f:SetBackdropColor(0.045,0.06,0.08,0.98); f:SetBackdropBorderColor(0.14,0.20,0.24,1); return f
+    f:SetBackdropColor(0.045,0.06,0.08,0.98); f:SetBackdropBorderColor(0.14,0.20,0.24,1)
+    if C.StyleFrame then C.StyleFrame(f,kind=="Button" and "button" or "panel") end; return f
 end
 local function text(parent,s,x,y,w,size)
     local f=parent:CreateFontString(nil,"OVERLAY","GameFontHighlight")
-    f:SetPoint("TOPLEFT",x,y); f:SetWidth(w or 400); f:SetJustifyH("LEFT"); f:SetJustifyV("TOP"); f:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size or 14,""); f:SetText(s); return f
+    f:SetPoint("TOPLEFT",x,y); f:SetWidth(w or 400); f:SetJustifyH("LEFT"); f:SetJustifyV("TOP"); f:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF",size or 14,""); f:SetText(s)
+    if C.StyleText then C.StyleText(f,(size or 14)>=20 and "title" or (size or 14)<=12 and "small" or "body") end; return f
 end
 local function button(parent,s,x,y,w,fn)
     local b=frame("Button",parent,w or 120,28); b:SetPoint("TOPLEFT",x,y)
     b.label=text(b,s,9,-7,(w or 120)-16,12)
+    if C.StyleText then C.StyleText(b.label,"button") end
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight"); b:SetScript("OnClick",fn); return b
 end
 local function movable(f,save)
@@ -29,8 +32,9 @@ function C.DismissFocus()
     if C.preview then C.preview=nil else if C.session.current then C.Dismiss(C.session,C.session.current.key) end end
     C.focusItem=nil; C.RefreshFocus(); C.RefreshInbox()
 end
-function C.Preview()
-    C.preview={key="preview",sender="Example-Realm",kind="conversation",text="Hey! Are you free for a quick chat?",reason="Preview only - drag this card to move it",time=GetTime()}; C.focusItem=nil; C.RefreshFocus()
+function C.Preview(sample)
+    if type(sample)~="table" or not sample.demo then sample=nil end
+    C.preview={key="preview",sender=sample and sample.sender or "Example-Realm",kind=sample and sample.kind or "conversation",text=sample and sample.text or "Hey! Are you free for a quick chat?",reason="Sample only - nothing is sent or added to your inbox",time=GetTime()}; C.focusItem=nil; C.RefreshFocus()
 end
 local function headline(item)
     if item.key=="preview" then return "SAMPLE PREVIEW - drag to position" end
@@ -45,19 +49,41 @@ function C.RefreshFocus()
     local f=C.focus; local item=C.preview or C.session.current
     if not item then f:Hide(); C.focusItem=nil; return end
     if C.focusItem~=item then C.focusItem=item; C.focusElapsed=0 end
-    f:SetWidth(C.db.width); f:SetHeight(C.db.showOriginal and 212 or 160); f:SetAlpha(1); f:SetBackdropColor(0.045,0.06,0.08,C.db.opacity)
+    f:SetWidth(C.db.width); f:SetHeight(C.db.showOriginal and 212 or 160); f:SetAlpha(1)
+    if C.StyleFrame then C.StyleFrame(f,"card") else f:SetBackdropColor(0.045,0.06,0.08,C.db.opacity) end
     f:SetFrameStrata(C.preview and "TOOLTIP" or "HIGH")
     applyFocusPosition()
-    local rgb=item.kind=="warning" and {1,0.35,0.30} or item.kind=="strong" and colors.gold or colors[C.db.accent] or colors.teal
+    local palette=C.Palette and C.Palette()
+    local rgb=item.kind=="warning" and (palette and palette.warning or {1,0.35,0.30}) or item.kind=="strong" and (palette and palette.strong or colors.gold) or palette and palette.accent or colors[C.db.accent] or colors.teal
     f:SetBackdropBorderColor(rgb[1],rgb[2],rgb[3],1)
     f.icon:SetTexture(item.service and item.service.icon or "Interface\\Icons\\INV_Misc_Note_01")
     f.sender:SetText(item.sender); f.sender:SetWidth(C.db.width-100)
     f.age:SetText(math.max(0,math.floor(GetTime()-item.time)).."s ago")
-    f.head:SetText(headline(item)); f.head:SetWidth(C.db.width-30); f.head:SetFont(STANDARD_TEXT_FONT,C.db.fontSize,"")
-    f.original:SetWidth(C.db.width-30); f.original:SetText(C.db.showOriginal and item.text or ""); f.original:SetFont(STANDARD_TEXT_FONT,C.db.fontSize,"")
+    f.head:SetText(headline(item)); f.head:SetWidth(C.db.width-30)
+    f.original:SetWidth(C.db.width-30); f.original:SetText(C.db.showOriginal and item.text or "")
+    if C.StyleText then C.StyleText(f.head,"focus"); C.StyleText(f.original,"focus") end
     f.footer:SetShown(C.db.showOriginal)
     f.whisper:SetShown(item.kind~="summary" and not C.preview)
-    f.view.label:SetText(C.preview and "Sample only" or "Open inbox"); f:Show()
+    f.view.label:SetText(C.preview and "Sample only" or "Open inbox")
+    -- Reflow the card for the selected fonts instead of clipping large text.
+    local y=15+math.max(22,f.sender:GetStringHeight())+6
+    f.age:ClearAllPoints(); f.age:SetPoint("TOPLEFT",15,-y); y=y+f.age:GetStringHeight()+10
+    f.head:ClearAllPoints(); f.head:SetPoint("TOPLEFT",15,-y)
+    local headHeight=math.max(32,f.head:GetStringHeight()); f.head:SetHeight(headHeight); y=y+headHeight+8
+    if C.db.showOriginal then
+        f.original:ClearAllPoints(); f.original:SetPoint("TOPLEFT",15,-y)
+        local bodyHeight=(C.db.focusFontSize or 14)*3+(C.db.lineSpacing or 0)*2
+        f.original:SetHeight(bodyHeight); y=y+bodyHeight+8
+        f.footer:ClearAllPoints(); f.footer:SetPoint("TOPLEFT",15,-y); f.footer:SetWidth(C.db.width-30); y=y+f.footer:GetStringHeight()+10
+    end
+    local actionHeight=28
+    for _,b in ipairs({f.whisper,f.view,f.dismiss}) do actionHeight=math.max(actionHeight,b.label:GetStringHeight()+14) end
+    f.actionsY=-y
+    for _,b in ipairs({f.whisper,f.view,f.dismiss}) do b:SetHeight(actionHeight) end
+    f.whisper:ClearAllPoints(); f.whisper:SetPoint("TOPLEFT",14,f.actionsY)
+    f.view:ClearAllPoints(); f.view:SetPoint("TOPLEFT",98,f.actionsY)
+    f.dismiss:ClearAllPoints(); f.dismiss:SetPoint("TOPRIGHT",-14,f.actionsY)
+    f:SetHeight(y+actionHeight+12); f:Show()
 end
 -- Pooled settings widgets keep repeated category changes bounded.
 local function canvas(parent,w,h,x,y)
@@ -85,18 +111,27 @@ end
 local function label(body,s,small)
     local t=pooled(body,"text",function() return text(body,"",0,0,body.width,14) end)
     t:ClearAllPoints(); t:SetPoint("TOPLEFT",0,body.y); t:SetWidth(body.width-8); t:SetText(s)
-    t:SetFont(STANDARD_TEXT_FONT,small and 12 or 16,""); t:SetTextColor(small and 0.65 or 0.9,small and 0.73 or 0.97,small and 0.78 or 1)
-    body.y=body.y-math.max(small and 26 or 30,t:GetStringHeight()+12); return t
+    if C.StyleText then C.StyleText(t,small and "small" or "section") else t:SetFont(STANDARD_TEXT_FONT,small and 12 or 16,"") end
+    local gap=C.LayoutGap and C.LayoutGap(6,12) or 12
+    body.y=body.y-math.max(small and 24 or 28,t:GetStringHeight()+gap); return t
 end
 local function rowButton(body,s,fn)
     local b=pooled(body,"button",function() return button(body,"",0,0,body.width-10,function() end) end)
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT",0,body.y); b:SetWidth(body.width-10); b.label:SetWidth(body.width-28); b.label:SetText(s); b:SetScript("OnClick",fn); body.y=body.y-36; return b
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT",0,body.y); b:SetWidth(body.width-10); b.label:SetWidth(body.width-28); b.label:SetText(s)
+    local height=math.max(28,b.label:GetStringHeight()+14); b:SetHeight(height)
+    b:SetScript("OnClick",fn); body.y=body.y-height-(C.LayoutGap and C.LayoutGap(4,8) or 8); return b
 end
-local function changed() C.Reconcile(C.session); C.RefreshFocus(); if C.RefreshMinimap then C.RefreshMinimap() end end
+local function changed()
+    C.Reconcile(C.session)
+    if C.ApplyAppearance then C.ApplyAppearance() end
+    C.RefreshFocus(); C.RefreshInbox(); C.layoutDirty=true
+    if C.RefreshMinimap then C.RefreshMinimap() end
+end
 local function check(body,s,key,obj)
     obj=obj or C.db
     local b=pooled(body,"check",function() local c=CreateFrame("CheckButton",nil,body,"UICheckButtonTemplate"); c:SetSize(26,26); c.caption=text(c,"",32,-5,body.width-44,13); return c end)
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT",0,body.y); b.caption:SetText(s); b:SetChecked(obj[key]); b:SetScript("OnClick",function(self) obj[key]=self:GetChecked() and true or false; changed() end); body.y=body.y-32
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT",0,body.y); b.caption:SetText(s); b:SetChecked(obj[key]); b:SetScript("OnClick",function(self) obj[key]=self:GetChecked() and true or false; changed() end)
+    body.y=body.y-math.max(28,b.caption:GetStringHeight()+10)-(C.LayoutGap and C.LayoutGap(2,4) or 4)
 end
 local function edit(body,title,obj,key,multi)
     label(body,title,true)
@@ -104,7 +139,8 @@ local function edit(body,title,obj,key,multi)
         local e=CreateFrame("EditBox",nil,body,"InputBoxTemplate"); e:SetAutoFocus(false); e:SetFontObject("ChatFontNormal"); e:SetMaxLetters(multi and 500 or 200); e:SetMultiLine(multi and true or false); return e
     end)
     b:ClearAllPoints(); b:SetPoint("TOPLEFT",6,body.y); b:SetSize(body.width-24,multi and 54 or 28); b:SetText(tostring(obj[key] or ""))
-    local function save(self) obj[key]=self:GetText(); changed() end
+    if C.StyleText then C.StyleText(b,"body") end
+    local function save(self) if obj[key]~=self:GetText() then obj[key]=self:GetText(); changed() end end
     b:SetScript("OnEditFocusLost",save); b:SetScript("OnEnterPressed",function(self) save(self); self:ClearFocus() end)
     b:SetScript("OnEscapePressed",function(self) self:SetText(tostring(obj[key] or "")); self:ClearFocus() end)
     body.y=body.y-(multi and 68 or 40); return b
@@ -115,8 +151,13 @@ local function step(body,title,key,min,max,amount,fmt)
         f.minus=button(f,"-",body.width-100,0,38,function() end); f.plus=button(f,"+",body.width-50,0,38,function() end); return f
     end)
     box:ClearAllPoints(); box:SetPoint("TOPLEFT",0,body.y)
-    local function update(delta) C.db[key]=math.max(min,math.min(max,C.db[key]+delta)); box.caption:SetText(title..": "..string.format(fmt or "%d",C.db[key])); changed() end
-    box.minus:SetScript("OnClick",function() update(-amount) end); box.plus:SetScript("OnClick",function() update(amount) end); update(0); body.y=body.y-38
+    local function update(delta)
+        C.db[key]=math.max(min,math.min(max,C.db[key]+delta)); box.caption:SetText(title..": "..string.format(fmt or "%d",C.db[key]))
+        if delta~=0 then changed() end
+    end
+    box.minus:SetScript("OnClick",function() update(-amount) end); box.plus:SetScript("OnClick",function() update(amount) end); update(0)
+    local height=math.max(32,box.caption:GetStringHeight()+14); box:SetHeight(height)
+    body.y=body.y-height-(C.LayoutGap and C.LayoutGap(4,6) or 6)
 end
 local function choice(body,title,key,options,obj)
     obj=obj or C.db; local b
@@ -129,35 +170,72 @@ local function finishBody(body)
     body:SetHeight(math.max(body.viewHeight,-body.y+20)); body.scrollbar:SetMinMaxValues(0,math.max(0,body:GetHeight()-body.viewHeight)); body.scrollbar:SetValue(0)
 end
 local function appearance(body)
-    label(body,"Make it feel like your UI")
-    label(body,"Preview uses sample text. Drag the preview card; your live inbox stays untouched.",true)
-    rowButton(body,"Show draggable sample card",C.Preview)
-    check(body,"Lock card position","locked"); check(body,"Show original message on card","showOriginal"); check(body,"Pause card timer while hovered","pauseHover")
-    step(body,"Scale","scale",0.65,1.6,0.05,"%.2f"); step(body,"Card width","width",300,520,20)
-    step(body,"Message font size","fontSize",11,20,1); step(body,"Opacity","opacity",0.5,1,0.05,"%.2f")
-    step(body,"Card duration (seconds)","duration",4,60,2); choice(body,"Conversation accent","accent",{"teal","blue","gold","purple"})
-    rowButton(body,"Reset card position",C.ResetPosition)
+    C.AppearanceSettings(body,{label=label,check=check,step=step,choice=choice,rowButton=rowButton})
+end
+local function refreshServiceView(body)
+    if body==C.wizard.body then C.ShowSetup(3) else C.RenderSettings("Services") end
+end
+local function serviceTemplates(body)
+    rowButton(body,C.showServiceTemplates and "Hide profession templates" or "+ Add a profession, recipe, or custom offer",function()
+        C.showServiceTemplates=not C.showServiceTemplates; refreshServiceView(body)
+    end)
+    if C.showServiceTemplates then
+        label(body,"Start with a template, then edit it to fit what you offer.",true)
+        for _,entry in ipairs(C.ServiceTemplates) do
+            local template=entry
+            rowButton(body,"Add: "..template.name,function()
+                local service=C.NewService(template.id,C.db.services)
+                C.db.services[#C.db.services+1]=service; C.serviceSelected=#C.db.services
+                C.showServiceTemplates=false; changed(); refreshServiceView(body)
+            end)
+        end
+    end
 end
 local function services(body)
-    label(body,"Services you offer")
-    label(body,"Optional matching. Conversations work without this. Comma-separate aliases and request words; changes save when you leave a field.",true)
-    check(body,"Match buyer requests","servicesEnabled")
-    choice(body,"Availability","availability",{"available","on cooldown","off duty"})
-    for index,s in ipairs(C.db.services) do
-        label(body,s.name); check(body,"Offer this service","enabled",s)
-        edit(body,"Service name",s,"name"); edit(body,"Aliases / item names (comma separated)",s,"aliases")
-        edit(body,"Request words (e.g. transmute, xmute, alch)",s,"verbs")
-        edit(body,"Editable whisper draft (never sent automatically)",s,"draft",true)
-        if s.id~="arcanite" then rowButton(body,"Remove "..s.name,function() table.remove(C.db.services,index); C.RenderSettings("Services") end) end
+    label(body,"Find customers for what you offer")
+    label(body,"Any profession, named recipe, enchant, cooldown, or custom offer. Start with a template and customize its terms. Matching is optional; normal conversations work without it.",true)
+    check(body,"Find matching requests in chat","servicesEnabled")
+    if not C.db.servicesEnabled then label(body,"Matching is off. Configure your offers, then turn on the switch above when you want Converse to look for customers.",true) end
+    choice(body,"My availability","availability",{"available","on cooldown","off duty"})
+    serviceTemplates(body)
+    label(body,"Your offers")
+    C.serviceSelected=math.max(1,math.min(#C.db.services,C.serviceSelected or 1))
+    for index,entry in ipairs(C.db.services) do
+        local selected=index
+        rowButton(body,(selected==C.serviceSelected and "> " or "")..entry.name..(entry.enabled and "  [enabled]" or "  [off]"),function()
+            C.serviceSelected=selected; C.RenderSettings("Services")
+        end)
     end
-    rowButton(body,"+ Add another service",function()
-        local id="custom"..tostring(time and time() or GetTime()).."_"..(#C.db.services+1)
-        C.db.services[#C.db.services+1]={id=id,name="New service",enabled=true,aliases="",verbs="craft,make,need",draft="Hey! Saw your request. Still looking for help?"}; C.RenderSettings("Services")
+    local s=C.db.services[C.serviceSelected]
+    if not s then label(body,"Add your first offer above.",true); return end
+    label(body,"Customize: "..s.name); check(body,"Enable this offer","enabled",s)
+    edit(body,"Offer name",s,"name")
+    local modes={service="People hiring my service",goods="People buying finished goods",both="Service requests and finished goods"}
+    local mode
+    mode=rowButton(body,"Find: "..(modes[s.matchMode or "service"] or modes.service),function()
+        s.matchMode=(s.matchMode or "service")=="service" and "goods" or s.matchMode=="goods" and "both" or "service"
+        changed(); C.RenderSettings("Services")
+    end)
+    edit(body,"Matching names (profession, recipe or item; separate with commas)",s,"aliases")
+    if #C.Parts(s.aliases)==0 then label(body,"Add at least one matching name before this offer can find requests.",true) end
+    edit(body,"Service words (craft, enchant, make, portal, cooldown...)",s,"verbs")
+    check(body,"Also match requests by profession name alone (e.g. LF tailor)","professionWide",s)
+    label(body,"For a specific recipe, turn that off: buying an item should not automatically mean hiring you to craft it. Price checks and uncertain intent stay quiet.",true)
+    edit(body,"Your reply draft - editable before you send it",s,"draft",true)
+    rowButton(body,"Remove this offer",function()
+        table.remove(C.db.services,C.serviceSelected); C.serviceSelected=1; changed(); C.RenderSettings("Services")
     end)
 end
 local function tester(body)
-    label(body,"Test a message")
-    label(body,"Runs the exact live classification rules. No messages, live leads, sounds, or history are created. Service matching must be enabled to test service alerts.",true)
+    label(body,"Try Converse safely")
+    label(body,"See how a whisper becomes a card and a conversation. Samples never send messages or add anything to your real inbox.",true)
+    rowButton(body,"Try the guided conversation demo",function() C.ShowSetup(4) end)
+    rowButton(body,C.showAdvancedTest and "Hide advanced message test" or "Advanced: test a specific message",function()
+        C.showAdvancedTest=not C.showAdvancedTest; C.RenderSettings("Test & Help")
+    end)
+    if not C.showAdvancedTest then return end
+    label(body,"Advanced message test")
+    label(body,"Paste a message to check your current attention and service rules. This is a safe test, not a message to another player.",true)
     C.testInput=C.testInput or {text="Hey! Got a moment for a quick chat?",sender="Example-Realm",channel="Trade",kind="Whisper"}
     local function sample(kind,line)
         C.testInput.kind=kind; C.testInput.text=line
@@ -168,20 +246,24 @@ local function tester(body)
     choice(body,"Message type","kind",{"Channel","Whisper","Raid warning","Say","Guild"},C.testInput)
     edit(body,"Original chat text",C.testInput,"text",true); edit(body,"Sender",C.testInput,"sender"); edit(body,"Channel name",C.testInput,"channel")
     local result
-    rowButton(body,"Classify sample",function()
+    rowButton(body,"Check what Converse would do",function()
         local types={Channel={"CHAT_MSG_CHANNEL","channel"},Whisper={"CHAT_MSG_WHISPER","whisper"},["Raid warning"]={"CHAT_MSG_RAID_WARNING","raid"},Say={"CHAT_MSG_SAY","say"},Guild={"CHAT_MSG_GUILD","guild"}}
         local selected=types[C.testInput.kind] or types.Channel
         local e={event=selected[1],group=selected[2],text=C.testInput.text,sender=C.testInput.sender,channel=C.testInput.channel,combat=C.session.combat}
         local r=C.Classify(e,C.db,C.session.player)
-        result:SetText((r.alert and "ALERT" or r.classification=="possible" and "POSSIBLE LEADS" or r.classification~="ignored" and "INBOX ONLY" or "IGNORED").."\n"..r.reason..(r.service and "\nService: "..r.service.name or ""))
+        result:SetText((r.alert and "Would show an alert card" or r.classification=="possible" and "Possible lead: inbox only, no alert" or r.classification~="ignored" and "Saved quietly in your inbox" or "Would leave this in normal chat").."\n"..r.reason..(r.service and "\nOffer: "..r.service.name or ""))
     end)
-    result=label(body,"Your result appears here.",true); body.y=body.y-40
+    result=label(body,"Click Check above to see what would happen.",true); body.y=body.y-50
     rowButton(body,"Preview a conversation card",C.Preview)
     rowButton(body,"Replay setup walkthrough",function() C.settings:Hide(); C.ShowSetup(1) end)
 end
 function C.RenderSettings(category)
     C.settingCategory=category or C.settingCategory or "Conversations"; local b=C.settings.body; clear(b)
-    for cat,tab in pairs(C.settings.tabs) do if cat==C.settingCategory then tab:SetBackdropColor(0.08,0.24,0.24,1); tab:SetBackdropBorderColor(0.25,0.85,0.75,1) else tab:SetBackdropColor(0.045,0.06,0.08,1); tab:SetBackdropBorderColor(0.14,0.20,0.24,1) end end
+    local palette=C.Palette()
+    for cat,tab in pairs(C.settings.tabs) do
+        C.StyleFrame(tab,"button")
+        if cat==C.settingCategory then tab:SetBackdropBorderColor(palette.accent[1],palette.accent[2],palette.accent[3],1) end
+    end
     if C.settingCategory=="Conversations" then
         label(b,"A calmer place to talk")
         label(b,"Converse keeps session conversations separate from normal chat. Only preferences and services survive a reload.",true)
@@ -239,13 +321,13 @@ function C.RefreshInbox()
         table.sort(requests,function(a,b) return a.time<b.time end)
         for _,request in ipairs(requests) do
             label(d,"Original request ("..request.count.." seen)")
-            local tx=label(d,request.text,true); tx:SetTextColor(1,0.82,0.48)
+            local tx=label(d,request.text,true); local p=C.Palette(); tx:SetTextColor(p.strong[1],p.strong[2],p.strong[3])
             if request.latest~=request.text then label(d,"Latest repeat: "..request.latest,true) end
             label(d,request.reason,true)
         end
         for _,m in ipairs(t.messages) do
             label(d,(m.outgoing and "You" or t.sender).."  |  "..math.max(0,math.floor(GetTime()-m.time)).."s ago",true)
-            local tx=label(d,m.text,true); local oldHeight=tx:GetStringHeight(); tx:SetFont(STANDARD_TEXT_FONT,C.db.fontSize,""); tx:SetTextColor(0.9,0.94,0.96); d.y=d.y-math.max(0,tx:GetStringHeight()-oldHeight)
+            local tx=label(d,m.text,true); local oldHeight=tx:GetStringHeight(); C.StyleText(tx,"message"); d.y=d.y-math.max(0,tx:GetStringHeight()-oldHeight)
         end
     else label(d,"Your conversations, in one place"); label(d,"Select a person to see their request and the messages you exchanged. Whisper opens the game's normal composer; only you send the message.",true) end
     finishBody(d)
@@ -257,26 +339,72 @@ function C.ToggleInbox(key)
     showPanel(C.inbox)
     C.RefreshInbox()
 end
+function C.RunDemo(kind)
+    local event={event="CHAT_MSG_WHISPER",group="whisper",sender="Example-Realm",text="Hey! Got a moment for a quick chat?",channel="Trade",combat=C.session.combat}
+    if kind=="mention" then
+        event.event="CHAT_MSG_SAY"; event.group="say"; event.text="Hey "..(C.session.player:match("^[^-]+") or "friend")..", are you around?"
+    elseif kind=="buyer" then
+        for _,s in ipairs(C.db.services) do
+            if s.enabled and #C.Parts(s.aliases)>0 then
+                event.event="CHAT_MSG_CHANNEL"; event.group="channel"
+                event.text="WTB "..C.Parts(s.aliases)[1]..(s.matchMode=="goods" and "" or " "..(C.Parts(s.verbs)[1] or "craft")..", my mats")
+                break
+            end
+        end
+        if event.event~="CHAT_MSG_CHANNEL" then
+            C.preview=nil; C.RefreshFocus()
+            C.demoState={text="Add an offer and its matching names in Services to try a buyer example.",outcome="Whispers and conversations still work without any offers."}; return
+        end
+    end
+    local result=C.Classify(event,C.db,C.session.player)
+    local outcome=result.alert and "A real message would show a Focus card like this. On real cards, Whisper opens a reply draft and Open inbox shows the conversation." or result.classification~="ignored" and "This would stay in your inbox quietly. Your current attention settings do not show a card for it." or "Your current rules would leave this in normal chat. You can change those rules in Attention."
+    C.demoState={text='Example message: "'..event.text..'"',outcome=outcome}
+    if result.alert then C.Preview({demo=true,sender=event.sender,text=event.text,kind=result.classification})
+    else C.preview=nil; C.RefreshFocus() end
+    return result
+end
 function C.ShowSetup(page)
     C.db.setupStep=math.max(1,math.min(4,tonumber(page) or 1))
     if InCombatLockdown and InCombatLockdown() then C.pendingSetup=true; return end
     C.pendingSetup=nil
     C.setupPage=C.db.setupStep; showPanel(C.wizard); local b=C.wizard.body; clear(b)
-    C.wizard.progress:SetText("SETUP  "..C.setupPage.." / 4  -  "..({"Welcome","Your space","Optional services","Try it"})[C.setupPage])
+    C.wizard.progress:SetText("SETUP  "..C.setupPage.." / 4  -  "..({"Welcome","Your look","Optional offers","Try a conversation"})[C.setupPage])
     if C.setupPage==1 then
         label(b,"Welcome to Converse")
-        label(b,"Keep conversations close without reading all of chat. Your inbox groups messages by person; a single Focus card brings important messages into view.",true); b.y=b.y-16
+        label(b,"Notice a message. Reply to the person. Keep the conversation together.",true)
+        label(b,"A small card brings whispers and mentions into view. Your inbox keeps each person's messages in one place, so you can follow up without reading every line of chat.",true)
         check(b,"Notify me about direct whispers","whispers"); check(b,"Notify me when my character is mentioned","mentions"); check(b,"Show raid warnings first","raid"); check(b,"Play alert sounds","sound")
         label(b,"Preferences save automatically. Conversation history lasts only for this login session. Your normal chat frames stay available.",true)
-    elseif C.setupPage==2 then appearance(b)
+    elseif C.setupPage==2 then
+        label(b,"Make Converse comfortable to read")
+        label(b,"Choose a look, then show the sample card and drag it where you want messages to appear. Everything here is a preview; nothing is sent.",true)
+        choice(b,"Theme","theme",C.ThemeNames); choice(b,"Font","fontFace",C.FontNames)
+        step(b,"Interface text size","baseFontSize",11,18,1)
+        step(b,"Card text size","focusFontSize",11,20,1)
+        rowButton(b,"Show sample card - drag to position",function() C.Preview() end)
+        rowButton(b,"Reset card position",C.ResetPosition)
+        label(b,"More controls are in Appearance: separate message sizes, colors, outlines, spacing, window scale, and card timing.",true)
     elseif C.setupPage==3 then
-        label(b,"Offer a service? Entirely optional.")
-        label(b,"Converse is useful for everyday chat first. Service matching can quietly spot buyers as well.",true)
-        check(b,"Find buyer requests for my services","servicesEnabled"); check(b,"Offer Transmute: Arcanite","enabled",C.db.services[1] or {})
+        label(b,"Want help finding customers?")
+        label(b,"This is optional. Add any profession or custom offer. Converse can notice requests for crafting, enchants, cooldowns, gathering, or finished goods while you play.",true)
+        check(b,"Find customers for my offers","servicesEnabled")
         choice(b,"My availability","availability",{"available","on cooldown","off duty"})
-        label(b,"Available shows clear buyer requests as cards. On cooldown and Off duty keep matches in the inbox without interrupting. Add services and edit drafts later in Settings.",true)
-    else tester(b) end
-    finishBody(b); C.wizard.back:SetShown(C.setupPage>1); C.wizard.next.label:SetText(C.setupPage==4 and "Finish setup" or "Next")
+        serviceTemplates(b)
+        for _,s in ipairs(C.db.services) do check(b,s.name,"enabled",s) end
+        label(b,"Available shows clear requests as cards. On cooldown and Off duty save matches quietly. Edit recipes, matching words, and reply drafts under Services later. Leave matching off to use Converse just for chat.",true)
+    else
+        label(b,"See what Converse does")
+        label(b,"Imagine someone whispers you. Converse brings their message into view; your inbox keeps the conversation together. Try a sample below.",true)
+        rowButton(b,"Show me a sample whisper",function() C.RunDemo("whisper"); C.ShowSetup(4) end)
+        rowButton(b,"Try someone mentioning my name",function() C.RunDemo("mention"); C.ShowSetup(4) end)
+        if C.db.servicesEnabled then rowButton(b,"Try a customer request for my offer",function() C.RunDemo("buyer"); C.ShowSetup(4) end) end
+        if C.demoState then label(b,C.demoState.text,true); label(b,C.demoState.outcome,true)
+        else label(b,"Click a sample to see whether your current rules would show a card or save it quietly.",true) end
+        label(b,"When it is real")
+        label(b,"Whisper opens the game's normal reply box. Edit the draft and send it yourself. Open inbox shows the messages you exchange with that person. Dismiss puts the card away.",true)
+        label(b,"These are samples. No chat is sent and no real conversation is created. Finish whenever you are ready; you do not have to run a test.",true)
+    end
+    finishBody(b); C.wizard.back:SetShown(C.setupPage>1); C.wizard.next.label:SetText(C.setupPage==4 and "Open my inbox" or "Next")
 end
 function C.CreateUI()
     local f=frame("Frame",UIParent,380,212); C.focus=f; f:SetFrameStrata("HIGH"); movable(f,true)
@@ -297,7 +425,6 @@ function C.CreateUI()
         f:SetAlpha(hovered and 1 or math.max(0,math.min(1,C.db.duration-(C.focusElapsed or 0))))
         if (C.focusElapsed or 0)>=C.db.duration then if C.preview then C.preview=nil else C.Advance(C.session) end; C.focusItem=nil; C.RefreshFocus() end
         local item=C.preview or C.session.current; if item then f.age:SetText(math.max(0,math.floor(GetTime()-item.time)).."s ago") end
-        local bottom=C.db.showOriginal and -176 or -124; f.whisper:ClearAllPoints(); f.whisper:SetPoint("TOPLEFT",14,bottom); f.view:ClearAllPoints(); f.view:SetPoint("TOPLEFT",98,bottom); f.dismiss:ClearAllPoints(); f.dismiss:SetPoint("TOPRIGHT",-14,bottom)
     end); f:Hide()
     local inbox=frame("Frame",UIParent,820,560); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox)
     text(inbox,"Converse",22,-20,220,22); text(inbox,"Conversations stay here for this session.",22,-50,520,12)
@@ -321,6 +448,16 @@ function C.CreateUI()
     wizard.back=button(wizard,"Back",360,-574,100,function() C.ShowSetup(C.setupPage-1) end)
     wizard.next=button(wizard,"Next",474,-574,150,function() if C.setupPage==4 then C.db.setupComplete=true; C.preview=nil; C.RefreshFocus(); wizard:Hide(); C.inbox:Show(); C.RefreshInbox() else C.ShowSetup(C.setupPage+1) end end)
     wizard:SetScript("OnHide",function() flushEdits(wizard.body) end); wizard:Hide()
+    local function reflow(self)
+        if not C.layoutDirty then return end
+        C.layoutDirty=false
+        local body=self==settings and settings.body or wizard.body
+        local scroll=body.scroller:GetVerticalScroll()
+        if self==settings then C.RenderSettings() else C.ShowSetup(C.setupPage) end
+        body.scrollbar:SetValue(math.min(scroll,math.max(0,body:GetHeight()-body.viewHeight)))
+    end
+    settings:SetScript("OnUpdate",reflow); wizard:SetScript("OnUpdate",reflow)
+    C.ApplyAppearance()
     -- Escape support requires stable global names even though every frame is owned here.
     _G.ConverseInbox=inbox; _G.ConverseSettings=settings; _G.ConverseSetup=wizard
     for _,name in ipairs({"ConverseInbox","ConverseSettings","ConverseSetup"}) do UISpecialFrames[#UISpecialFrames+1]=name end

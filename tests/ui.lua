@@ -24,7 +24,10 @@ function methods:GetEffectiveScale() return 1 end
 function methods:GetParent() return self.parent end
 function methods:SetText(t) self.text=t end
 function methods:GetText() return self.text end
-function methods:SetFont(_,size) self.fontSize=size end
+function methods:SetFont(path,size,flags) self.fontPath=path; self.fontSize=size; self.fontFlags=flags end
+function methods:SetSpacing(value) self.spacing=value end
+function methods:SetScale(value) self.scale=value end
+function methods:SetTextColor(...) self.color={...} end
 function methods:GetStringHeight() return math.max(1,math.ceil(#self.text/math.max(1,math.floor(self.width/((self.fontSize or 14)*0.55)))))*(self.fontSize or 14) end
 function methods:SetChecked(v) self.checked=v end
 function methods:GetChecked() return self.checked end
@@ -41,7 +44,7 @@ function methods:GetVerticalScroll() return self.scroll or 0 end
 function methods:SetFrameStrata(v) self.strata=v end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:SetBackdropColor(...) self.background={...} end
-for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScale","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTextColor","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetMinMaxValues","SetValue","SetValueStep","SetOrientation","SetThumbTexture"}) do methods[name]=function() end end
+for _,name in ipairs({"SetBackdrop","SetBackdropBorderColor","SetJustifyH","SetJustifyV","SetHighlightTexture","SetMovable","SetClampedToScreen","EnableMouse","RegisterForDrag","StartMoving","StopMovingOrSizing","SetScrollChild","EnableMouseWheel","SetAutoFocus","SetFontObject","SetMaxLetters","SetMultiLine","SetTexture","SetFrameLevel","SetIgnoreParentAlpha","RegisterForClicks","SetOwner","AddLine","SetMinMaxValues","SetValue","SetValueStep","SetOrientation","SetThumbTexture"}) do methods[name]=function() end end
 function CreateFrame(kind,name,parent) return obj(kind,parent,name) end
 UIParent=obj("Frame"); Minimap=obj("Frame"); GameTooltip=obj("Frame"); DEFAULT_CHAT_FRAME={AddMessage=function() end}
 STANDARD_TEXT_FONT="Fonts\\FRIZQT__.TTF"; UISpecialFrames={}; SlashCmdList={}
@@ -55,7 +58,10 @@ local drafts,sounds=0,0
 ChatFrameUtil={OpenChat=function(command) drafts=drafts+1; check(command=="/w Buyer-Other Hey! Still need help?","whisper draft targets realm sender") end}
 function SendChatMessage() error("Converse must never send chat") end
 function PlaySound() sounds=sounds+1 end
-local C={}; assert(loadfile("Core.lua"))("Converse",C); assert(loadfile("UI.lua"))("Converse",C); assert(loadfile("Runtime.lua"))("Converse",C)
+local function loadAddon(namespace)
+    for _,file in ipairs({"Core.lua","Professions.lua","Theme.lua","Appearance.lua","UI.lua","Runtime.lua"}) do assert(loadfile(file))("Converse",namespace) end
+end
+local C={}; loadAddon(C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
 C.HandleEvent("ADDON_LOADED","Converse"); check(C.db and C.pendingSetup and not C.wizard:IsShown(),"first run waits for loading screen")
 C.HandleEvent("PLAYER_ENTERING_WORLD"); check(C.wizard:IsShown() and not C.pendingSetup,"first run starts visibly after entering world")
@@ -121,19 +127,53 @@ check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),
 C.HandleEvent("CHAT_MSG_CHANNEL","WTB Arcanite xmute","Buyer-Other","", "Trade",nil,nil,nil,nil,"Trade",nil,44)
 check(#C.session.order==1,"event duplicate no extra person")
 local before=#C.session.order; C.OpenSettings("Test & Help")
-for _,b in ipairs(C.settings.body.pools.button) do if b.label:GetText()=="Classify sample" then b.scripts.OnClick(b) end end
+click(C.settings.body,"Advanced: test a specific message")
+click(C.settings.body,"Check what Converse would do")
 check(#C.session.order==before and sounds==0,"tester creates no live side effects")
+local beforeQueue=#C.session.queue; local beforeStatus=t.status
+C.ShowSetup(4); click(C.wizard.body,"Show me a sample whisper")
+check(C.demoState and C.demoState.outcome:find("Focus card",1,true),"guided sample explains card and conversation")
+check(C.preview and C.preview.sender=="Example-Realm","guided sample shows labeled preview")
+check(#C.session.order==before and #C.session.queue==beforeQueue and t.status==beforeStatus and sounds==0,"guided demo does not mutate live history queue or status")
+check(not C.wizard.body.pools.edit or not C.wizard.body.pools.edit[1]:IsShown(),"guided demo does not expose technical tester fields")
 check(not C.db.threads and not C.db.queue and not C.db.messages,"saved prefs do not contain session history")
 C.ShowSetup(4); C.wizard.next.scripts.OnClick(); check(C.db.setupComplete and not C.wizard:IsShown() and C.inbox:IsShown(),"finish setup saves completion and opens inbox")
 SlashCmdList.CONVERSE("setup"); check(C.wizard:IsShown() and C.setupPage==1,"setup replay command")
 C.OpenSettings("Attention"); local input=C.settings.body.pools.edit[1]; input:SetText("Nickname"); input:SetFocus(); C.settings:Hide(); check(C.db.nameAliases=="Nickname","closing settings commits focused edits")
 C.OpenSettings("Appearance"); local editStart
-C.OpenSettings("Services"); local title=C.settings.body.pools.text[3]; local field=C.settings.body.pools.edit[1]
+C.OpenSettings("Services"); local title
+for _,candidate in ipairs(C.settings.body.pools.text) do if candidate:GetText()=="Offer name" then title=candidate end end
+local field=C.settings.body.pools.edit[1]
 check(field.point[3]<title.point[3],"field lays out beneath its title")
+C.OpenSettings("Services"); click(C.settings.body,"+ Add a profession, recipe, or custom offer"); click(C.settings.body,"Add: Blacksmithing")
+local offer=C.db.services[#C.db.services]
+check(offer.profession=="Blacksmithing" and offer.professionWide,"profession template adds a configurable broad offer")
+check(offer.id~="blacksmithing","added offer has its own saved identity")
+click(C.settings.body,"Find: People hiring my service")
+check(offer.matchMode=="goods","offer mode control switches to finished-goods buyers")
+C.OpenSettings("Appearance")
+click(C.settings.body,"Theme: Charcoal")
+check(C.db.theme=="Midnight" and C.layoutDirty,"theme control applies immediately and schedules layout")
+C.settings.scripts.OnUpdate(C.settings,0)
+check(not C.layoutDirty and C.settings.background[3]==C.Themes.Midnight.panel[3],"layout refresh retains selected full palette")
+click(C.settings.body,"Font family: Friz Quadrata")
+C.settings.scripts.OnUpdate(C.settings,0)
+check(C.settings.body.pools.button[1].label.fontPath==C.Fonts["Arial Narrow"],"font control updates existing settings widgets")
+-- Appearance must affect actual UI widgets, not just preference values.
+C.db.theme="Light"; C.db.fontFace="Arial Narrow"; C.db.baseFontSize=18; C.db.focusFontSize=20; C.db.fontSize=22; C.ApplyAppearance()
+C.Preview(); C.RefreshInbox(); C.OpenSettings("Appearance")
+check(C.focus.original.fontPath==C.Fonts["Arial Narrow"] and C.focus.original.fontSize==20,"card renders selected font and card size")
+check(C.inbox.background[1]>0.9 and C.focus.original.color[1]<0.2,"light theme updates panels and readable text")
+check(C.settings.body.pools.button[1].label.fontSize==18,"settings controls use chosen interface text size")
+check(C.focus:GetHeight()>212,"large card typography reflows its frame")
+for _,action in ipairs({C.focus.whisper,C.focus.view,C.focus.dismiss}) do
+    check(action:GetHeight()>=action.label:GetStringHeight()+12,"large-font card actions fit their labels")
+end
+C.db.theme="Charcoal"; C.db.baseFontSize=13; C.ApplyAppearance()
 -- A fresh addon instance simulates reload during combat.
 local D={}; ConverseDB=nil
 function InCombatLockdown() return true end
-assert(loadfile("Core.lua"))("Converse",D); assert(loadfile("UI.lua"))("Converse",D); assert(loadfile("Runtime.lua"))("Converse",D)
+loadAddon(D)
 D.HandleEvent("ADDON_LOADED","Converse"); check(D.pendingSetup and not D.wizard:IsShown(),"first run in combat defers walkthrough")
 D.HandleEvent("PLAYER_ENTERING_WORLD"); check(D.pendingSetup and not D.wizard:IsShown(),"entering world during combat keeps setup deferred")
 function InCombatLockdown() return false end
@@ -141,12 +181,12 @@ D.HandleEvent("PLAYER_REGEN_ENABLED"); check(not D.pendingSetup and D.wizard:IsS
 -- Incomplete progress survives reload; explicit skip/completion is respected.
 D.ShowSetup(3); local saved=D.db
 local E={}; ConverseDB=saved
-assert(loadfile("Core.lua"))("Converse",E); assert(loadfile("UI.lua"))("Converse",E); assert(loadfile("Runtime.lua"))("Converse",E)
+loadAddon(E)
 E.HandleEvent("ADDON_LOADED","Converse"); E.HandleEvent("PLAYER_ENTERING_WORLD")
 check(E.wizard:IsShown() and E.setupPage==3,"reload resumes saved unfinished step")
 click(E.wizard,"Skip setup")
 local F={}; ConverseDB=E.db
-assert(loadfile("Core.lua"))("Converse",F); assert(loadfile("UI.lua"))("Converse",F); assert(loadfile("Runtime.lua"))("Converse",F)
+loadAddon(F)
 F.HandleEvent("ADDON_LOADED","Converse"); F.HandleEvent("PLAYER_ENTERING_WORLD")
 check(not F.wizard:IsShown() and not F.pendingSetup,"explicit skip prevents repeated first-run prompts")
 print("PASS: "..n.." mocked UI/runtime checks (not in-game observation)")

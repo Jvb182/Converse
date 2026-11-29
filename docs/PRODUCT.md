@@ -54,3 +54,40 @@ Manual service availability. No automatic cooldown/profession discovery, full pu
 Product review exercised actual `Core.lua` through a self-contained Lua 5.1 suite (`tests/product.lua`). The review found and the developer repaired: a first ambiguous or unavailable request suppressing later eligible alerts; active/queued service cards surviving combat entry or disappearing without catch-up; and repeated ads overwriting the original request. Nineteen focused checks cover these transitions, cross-realm conversation separation, outgoing-whisper state, warning preemption, immediate attention-setting application, and paused/combat tester decisions. Runtime now canonicalizes local senders with the local realm and owns one event subscriber.
 
 This is offline verification. Receiving a real whisper, game composer behavior, event argument support, and coexistence with other enabled chat add-ons still require the documented in-game smoke test. Additional review feedback led to immediate application of attention settings to queued cards and context-aware paused/combat tester decisions.
+
+## Follow-up: understandable setup and deeper appearance customization
+
+The player's feedback is that the last setup page looks like a form without explaining what it accomplishes. Replace that teaching moment with a short demonstration of the conversation loop. Retain the detailed diagnostic tester in Settings for deliberate experimentation.
+
+### Onboarding acceptance
+
+- Step 4 states the purpose before its controls: see which messages Converse notices and what to do next. It must be understandable without knowing terms such as classification, intent matching, or event type.
+- Offer clearly named sample scenarios: a direct whisper, a mention of your character, and an optional service request. A direct whisper works with services off; no walkthrough step requires profession configuration.
+- One example action produces an immediate plain-language outcome and a visibly labeled sample card. Explain why it appears or stays quiet. Distinguish a card from a quiet inbox entry and Possible Leads.
+- Explain the next real-world action: Reply opens an editable game whisper; only the player sends it. The original conversation/request remains available in the inbox.
+- Samples must never send chat, create live inbox threads, mark a lead replied, play attention sounds, or change service availability. Do not silently enable optional matching to make a demo succeed.
+- Next/Back/Finish/Skip remain reachable and work without running an example. Back/forward must not duplicate sample cards or rerun actions. Completing or skipping removes preview state and does not conceal an existing live conversation.
+- The setup state survives reload appropriately; completion stays completed and replay remains available. The detailed editable tester belongs behind a clear Settings link rather than dominating first-run learning.
+
+### Appearance acceptance
+
+Customization should change the actual experience, not merely update saved values. Organize controls into theme, typography, and card layout sections with a persistent or easy-to-open preview. Keep essential controls near the top and advanced options below them.
+
+- Offer useful distinct theme presets and clear text/background/border/accent choices. If custom overrides are supported, selecting a preset has a predictable stated effect on them. Reset appearance restores a consistent default without touching conversations or service definitions.
+- Font selection, size, and emphasis/outline controls affect their declared targets. Independent message, heading/sender, and secondary-text sizes let players establish readable hierarchy. Clarify whether a control affects cards, conversations, or the entire interface.
+- Changes update the existing visible preview and existing live UI immediately; do not require a new message, category change, or reload to show typography/theme changes. When a control intentionally has narrower scope, say so in its label.
+- Preview uses sample text long enough to expose wrapping; it includes sender, metadata, headline, message, and action buttons. A short one-line example is insufficient for validating text settings.
+- The combination of narrowest card width, largest allowed text sizes, longest sender-realm text, and multiline message must retain readable separation, no overlapping actions, and reachable Open/Reply/Dismiss. Adapt layout by measured text height or constrain controls to verified supported combinations. Insets, scroll/crop behavior, and full-message access must be explicit.
+- Theme text remains legible against backgrounds at supported opacity. Unread, selected, warning, and service states retain distinguishable meaning after theme changes; color is complemented by labels.
+- Missing fonts, unknown preset IDs, and invalid saved values fall back safely. Persist all advertised appearance choices and restore them on reload. Switching a preset or resetting cannot overwrite unrelated preferences.
+- Tests must verify actual FontString font/color/size application and computed geometry or observed rendered layout, not merely that a button changed a preference. Add regressions for existing-message restyling, independent typography scopes, reset isolation, and boundary-size layout. Offline UI mocks do not establish in-game visual quality; inspect rendered UI in game where available.
+
+## Follow-up: adaptable profession and item matching
+
+`Professions.lua` supplies opt-in templates for Alchemy, Blacksmithing, Enchanting, Engineering, Herbalism, Inscription, Jewelcrafting, Leatherworking, Mining, Skinning, Tailoring, Cooking, Fishing, and First Aid, plus a blank custom entry and the original Arcanite starter. This is a manual catalog, not automatic profession discovery. Adding a template creates an independent editable copy; it never changes the template or another configured service.
+
+Each entry has editable names, aliases, request/action words, reply draft, enabled state, and matching mode. A profession-wide entry treats `LF blacksmith` as a hiring request without requiring a second redundant action word. To watch a specific recipe instead, narrow aliases to that item and turn profession-wide matching off. In service mode, `WTB Lionheart Helm` is Possible because buying a finished item is distinct from hiring a crafter; `LF someone to craft Lionheart Helm` or `WTB Lionheart Helm, my mats` is a clear commission. Profession-material and recipe purchases such as `WTB enchanting mats` or `WTB blacksmithing plans` remain Possible in service mode.
+
+Choose **service** for crafting/hiring requests, **goods** for finished items/materials, or **both** for either. Gathering templates start in goods mode; specific resource aliases such as `thorium ore` prevent a broad `ore` entry from catching unwanted resources. Goods mode intentionally makes `WTB Thorium Ore` a buyer lead. A blank custom alias cannot match anything until configured. Price questions and contradictory buyer/seller language stay Possible in every mode; seller advertisements never create buyer alerts.
+
+Templates default to a neutral editable reply (`Hey! Saw your request. Still looking for help?`) and do not promise price, materials, location, or availability. Manual availability controls interruptions. The matcher ranks confidence before alias specificity across all enabled entries, so an ambiguous earlier template cannot hide a clear later recipe match. The returned result still identifies exactly one service and explains its decision. `tests/professions.lua` exercises the actual catalog and matcher under Lua 5.1, including all fourteen professions, matching modes, safe cloning, saved-ID collision avoidance, editable narrowing, disabled entries, existing Arcanite behavior, and overlapping templates.

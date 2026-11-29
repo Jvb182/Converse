@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.1.2"
+C.VERSION = "0.2.0"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -12,6 +12,11 @@ C.defaults = {
     channels={say=true,yell=true,party=true,raid=true,guild=true,officer=true,instance=true,channel=true},
     serviceChannels="trade", nameAliases="", availability="available", inboxLimit=100, messageLimit=30,
     scale=1, width=380, fontSize=14, opacity=0.96, duration=12, locked=false, x=290,y=30,
+    theme="Charcoal", fontFace="Friz Quadrata", fontOutline="None", fontShadow=true,
+    baseFontSize=13, smallFontSize=11, titleFontSize=20, focusFontSize=14, lineSpacing=3,
+    panelOpacity=0.98, inboxScale=1, settingsScale=1, density="Comfortable", borderWidth=1,
+    useCustomColors=false, customBackground={0.045,0.06,0.08}, customText={0.9,0.94,0.96},
+    customBorder={0.14,0.20,0.24}, customAccent={0.25,0.85,0.75},
     accent="teal", showOriginal=true, pauseHover=true, services={
         {id="arcanite",name="Transmute: Arcanite",enabled=true,aliases="arcanite",verbs="transmute,transmutation,transumution,xmute,alch,alchemist",icon="Interface\\Icons\\Spell_Nature_Acid_01",draft="Hey! Saw your Arcanite request. Still need a transmute?"}
     }
@@ -22,8 +27,15 @@ function C.Preferences(saved)
     if type(out.channels)~="table" then out.channels=copy(C.defaults.channels) end
     if type(out.services)~="table" then out.services=copy(C.defaults.services) end
     for k,v in pairs(C.defaults.channels) do if out.channels[k]==nil then out.channels[k]=v end end
-    local limits={scale={0.65,1.6},width={300,520},fontSize={11,20},opacity={0.5,1},duration={4,60},inboxLimit={20,200},messageLimit={10,100}}
-    for k,range in pairs(limits) do out[k]=math.max(range[1],math.min(range[2],tonumber(out[k]) or C.defaults[k])) end
+    local limits={scale={0.65,1.6},width={300,520},fontSize={11,22},opacity={0.5,1},duration={4,60},inboxLimit={20,200},messageLimit={10,100},baseFontSize={11,18},smallFontSize={10,16},titleFontSize={16,26},focusFontSize={11,20},lineSpacing={0,10},panelOpacity={0.55,1},inboxScale={0.7,1.5},settingsScale={0.7,1.5},borderWidth={0,3}}
+    for k,range in pairs(limits) do local number=tonumber(out[k]); if not number or number~=number then number=C.defaults[k] end; out[k]=math.max(range[1],math.min(range[2],number)) end
+    local choices={theme={"Charcoal","Midnight","Light","Parchment","High contrast"},fontFace={"Friz Quadrata","Arial Narrow","Morpheus","Skurri"},fontOutline={"None","Outline","Thick outline"},density={"Comfortable","Compact"},accent={"teal","blue","gold","purple"}}
+    for k,values in pairs(choices) do local valid=false; for _,value in ipairs(values) do if out[k]==value then valid=true end end; if not valid then out[k]=C.defaults[k] end end
+    for _,k in ipairs({"customBackground","customText","customBorder","customAccent"}) do
+        if type(out[k])~="table" then out[k]=copy(C.defaults[k]) end
+        for i=1,3 do local value=tonumber(out[k][i]); if not value or value~=value then value=C.defaults[k][i] end; out[k][i]=math.max(0,math.min(1,value)) end
+    end
+    for _,k in ipairs({"fontShadow","useCustomColors"}) do if type(out[k])~="boolean" then out[k]=C.defaults[k] end end
     return out
 end
 function C.Normalize(s)
@@ -47,27 +59,7 @@ function C.Mention(text,player,aliases)
 end
 -- Pure matcher: no frames, sounds, persisted writes, or live session state.
 function C.Match(event,services,availability)
-    local n=C.Normalize(type(event)=="table" and event.text or event)
-    for _,s in ipairs(services or {}) do
-        if s.enabled and any(n,C.Parts(s.aliases)) then
-            local result={classification="possible",service=s,reason="Service mentioned without a clear request",alert=false}
-            local buyer=any(n,{"wtb","lf","lfm","looking for","need","need an","can anyone","can someone","anyone able","any alch"})
-            local seller=any(n,{"wts","selling","offering","my cd is up","my cooldown","cooldown available"})
-            local question=any(n,{"price","price check","pc","how much","cost","going rate"})
-            local action=any(n,C.Parts(s.verbs))
-            if s.id=="arcanite" and any(n,{"bars","bar"}) and not action then
-                result.classification="ignored"; result.reason="Buying finished bars is not hiring a transmute"
-            elseif buyer and seller then result.reason="Both buyer and seller language; review the intent"
-            elseif question then result.reason="Price question; review without an interruption"
-            elseif seller then result.classification="ignored"; result.reason="Seller advertisement, not a buyer request"
-            elseif buyer and action then
-                result.classification="strong"; result.alert=availability=="available"
-                result.reason=result.alert and "Clear buyer request for an offered service" or "Buyer request saved quietly: you are "..tostring(availability)
-            end
-            return result
-        end
-    end
-    return {classification="ignored",reason="No offered service matched",alert=false}
+    return C.MatchProfession(event,services,availability)
 end
 function C.Classify(e,db,player)
     if not db.enabled then return {classification="ignored",reason="Converse is paused",alert=false} end

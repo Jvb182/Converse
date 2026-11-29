@@ -1,5 +1,6 @@
 -- Product regressions: actual session/matcher code, no WoW frame mocks.
 local C = {}; assert(loadfile("Core.lua"))("Converse", C)
+assert(loadfile("Professions.lua"))("Converse", C)
 local count = 0
 local function check(name, condition)
     assert(condition, name); count = count + 1

@@ -56,6 +56,28 @@ Show once on first initialization, outside combat; defer until combat ends if ne
 
 Setup target: useful conversation defaults in under a minute, without requiring profession configuration. Advanced options stay accessible afterward.
 
+### Walkthrough refinement after first-user feedback
+
+The final setup page must demonstrate the experience rather than expose a technical event form. Its heading is **Try a conversation**. Show one friendly sample message and a **Show sample alert** action. Explain the result with a complete sentence, such as “This would appear as a conversation card.” Label all sample output. A conversation-only player must not need to understand sender IDs, channel names, chat event types, classifications, or service matching before finishing.
+
+Offer **Try a buyer request** as a secondary optional demonstration when services are enabled. The misspelled Arcanite sample is provided by a button rather than requiring the user to type it. No sample creates live history or sends a message. The final primary action is **Open my inbox**. Advanced sender, channel, and message-type controls belong in **Settings > Test & Help > Advanced message test**, outside the first-run path.
+
+The positioning page should present a quick look: Theme, Font, Text size, and Show sample alert. Full styling controls belong in Appearance. A player who accepts defaults should finish setup with a handful of decisions; editing every visual property is optional.
+
+### Expanded appearance customization
+
+Customization is a core product feature. Provide a curated default and usable alternatives, while allowing deliberate detailed styling in Appearance. Organize this category into Theme, Typography, Focus card, Inbox, and Advanced colors instead of one unbroken list of numbers.
+
+- **Theme:** named presets with immediate preview. Selecting a preset updates all associated surface, text, border, and accent values consistently. Make any manual overrides explicit; a theme button that changes only one accent is insufficient. Include a high-contrast option.
+- **Typography:** choose supported bundled/game font families; independently control interface text, conversation/message text, sender/title text, and optionally secondary metadata. Show each role with a short sample. Avoid opaque file-path input as the primary selector. Reset typography independently.
+- **Focus card:** width, scale, duration, background opacity, border style/weight, icon visibility/size if implemented, compact/comfortable spacing, original message visibility, hover pause, position lock/reset. Label whether opacity affects background only.
+- **Inbox:** panel scale, usable density and text choices, and position reset. If resizing is supported, enforce a readable minimum. Avoid suggesting a setting exists until it changes real behavior.
+- **Advanced colors:** background, surface, primary text, muted text, border, conversation accent, service accent, and urgent accent where available. Keep category names and states visible as text so color is supplementary. Provide an accessible preset to recover contrast. Reset colors/appearance without erasing services or conversation preferences.
+
+Typography changes must reflow layout. Button heights, wrapped checkbox rows, metadata gaps, scroll content heights, and card sections must derive from the active font metrics or have safe enforced bounds. A large-font setting that clips labels is a broken setting. Test minimum card width with maximum supported text sizes, long realm-qualified names, long service names, compact/original-hidden cards, and a scrolled settings panel. Live preview must stay above the settings/walkthrough while being clearly labeled sample-only.
+
+Theme and font controls must apply consistently to the wizard, settings, inbox, and Focus card; role-specific controls can differ intentionally. Reopening a panel, switching category, and selecting another theme must not silently restore hardcoded font/color values. The chosen values persist across reloads.
+
 ## Test presentation contract
 
 Use the same pure classifier as live processing. The tester displays original text, normalized match terms if useful, classification, matched service, and a short explanation. Examples include strong buyer typo, seller, finished bars, ambiguous price check, whisper, and whole-name mention. Show availability and attention suppression as a separate explanation where classification remains a buyer but no alert occurs. Preview/test output must be unmistakably sample data and must not mutate live deduplication, lead state, queue, unread counts, or history.
