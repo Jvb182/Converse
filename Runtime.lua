@@ -84,17 +84,17 @@ function C.HandleEvent(event,...)
             else C.ToggleInbox() end
         end
         SLASH_CONVERSE1="/converse"
-        if not C.db.setupComplete then
-            if InCombatLockdown and InCombatLockdown() then C.pendingSetup=true else C.ShowSetup(1) end
-        end
+        -- ADDON_LOADED happens behind the loading screen. Start first-run
+        -- guidance after entering the world, when the player can see it.
+        C.pendingSetup=not C.db.setupComplete
         return
     end
     if not C.session then return end
     if event=="PLAYER_REGEN_DISABLED" then C.SetCombat(C.session,true,GetTime()); C.RefreshFocus(); return end
-    if event=="PLAYER_REGEN_ENABLED" then C.SetCombat(C.session,false,GetTime()); C.RefreshFocus(); if C.pendingSetup then C.pendingSetup=nil; C.ShowSetup(1) end; return end
+    if event=="PLAYER_REGEN_ENABLED" then C.SetCombat(C.session,false,GetTime()); C.RefreshFocus(); if C.pendingSetup then C.ShowSetup(C.db.setupStep) end; return end
     if event=="PLAYER_ENTERING_WORLD" then
         C.session.player=canonical(UnitName("player")); C.session.combat=InCombatLockdown and InCombatLockdown() or false
-        if C.pendingSetup and not C.session.combat then C.pendingSetup=nil; C.ShowSetup(1) end; return
+        if C.pendingSetup and not C.session.combat then C.ShowSetup(C.db.setupStep) end; return
     end
     if not groups[event] then return end
     local message,sender,_,channel,_,_,_,_,channelName,_,lineID=...

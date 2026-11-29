@@ -1,13 +1,13 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.1.1"
+C.VERSION = "0.1.2"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
 end
 C.Copy = copy
 C.defaults = {
-    enabled=true, setupComplete=false, whispers=true, mentions=true, raid=true, servicesEnabled=false,
+    enabled=true, setupComplete=false, setupStep=1, whispers=true, mentions=true, raid=true, servicesEnabled=false,
     quietCombat=true, sound=false, minimap=true, minimapAngle=210,
     channels={say=true,yell=true,party=true,raid=true,guild=true,officer=true,instance=true,channel=true},
     serviceChannels="trade", nameAliases="", availability="available", inboxLimit=100, messageLimit=30,

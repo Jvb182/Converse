@@ -57,11 +57,18 @@ function SendChatMessage() error("Converse must never send chat") end
 function PlaySound() sounds=sounds+1 end
 local C={}; assert(loadfile("Core.lua"))("Converse",C); assert(loadfile("UI.lua"))("Converse",C); assert(loadfile("Runtime.lua"))("Converse",C)
 C.HandleEvent("ADDON_LOADED","NotConverse"); check(not C.db,"other addon ignored")
-C.HandleEvent("ADDON_LOADED","Converse"); check(C.db and C.wizard:IsShown(),"first run setup")
+C.HandleEvent("ADDON_LOADED","Converse"); check(C.db and C.pendingSetup and not C.wizard:IsShown(),"first run waits for loading screen")
+C.HandleEvent("PLAYER_ENTERING_WORLD"); check(C.wizard:IsShown() and not C.pendingSetup,"first run starts visibly after entering world")
+C.wizard:Hide(); SlashCmdList.CONVERSE("")
+check(C.wizard:IsShown() and not C.inbox:IsShown(),"first open guides unfinished users instead of bypassing setup")
+C.ShowSetup(3); C.wizard:Hide(); C.minimap.scripts.OnClick(C.minimap,"LeftButton")
+check(C.wizard:IsShown() and C.setupPage==3,"minimap resumes unfinished setup")
 check(not C.db.servicesEnabled and C.db.whispers and not C.db.sound,"conversation-first silent defaults")
 check(C.CanonicalSender("Buyer")=="Buyer-Home","short names canonicalized")
 check(C.CanonicalSender("Buyer-Other")=="Buyer-Other","cross realm preserved")
 for i=1,4 do C.ShowSetup(i); check(C.wizard.body:GetHeight()>0,"setup page "..i) end
+C.wizard.next.scripts.OnClick()
+check(C.db.setupComplete and C.inbox:IsShown(),"finish permits ordinary inbox navigation")
 for _,category in ipairs({"Conversations","Attention","Services","Appearance","Test & Help"}) do C.OpenSettings(category); check(C.settingCategory==category,"settings "..category) end
 -- Widget pooling after a complete cycle must stop growing.
 local count=#all
@@ -100,6 +107,10 @@ check(C.settings:IsShown() and not C.inbox:IsShown() and not C.wizard:IsShown(),
 click(C.settings,"Inbox")
 check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),"settings Inbox button restores one clean view")
 check(C.selected=="buyer-other" and C.inboxFilter=="New","settings roundtrip retains conversation and filter")
+click(C.inbox,"Setup")
+check(C.wizard:IsShown() and not C.inbox:IsShown() and C.setupPage==1,"visible inbox Setup button starts walkthrough")
+C.OpenSettings(); click(C.settings,"Setup")
+check(C.wizard:IsShown() and not C.settings:IsShown(),"visible settings header Setup button starts walkthrough")
 C.inboxFilter="All"
 C.ShowSetup(1)
 check(C.wizard:IsShown() and not C.inbox:IsShown() and not C.settings:IsShown(),"setup replaces other main views")
@@ -124,5 +135,18 @@ local D={}; ConverseDB=nil
 function InCombatLockdown() return true end
 assert(loadfile("Core.lua"))("Converse",D); assert(loadfile("UI.lua"))("Converse",D); assert(loadfile("Runtime.lua"))("Converse",D)
 D.HandleEvent("ADDON_LOADED","Converse"); check(D.pendingSetup and not D.wizard:IsShown(),"first run in combat defers walkthrough")
+D.HandleEvent("PLAYER_ENTERING_WORLD"); check(D.pendingSetup and not D.wizard:IsShown(),"entering world during combat keeps setup deferred")
+function InCombatLockdown() return false end
 D.HandleEvent("PLAYER_REGEN_ENABLED"); check(not D.pendingSetup and D.wizard:IsShown(),"walkthrough appears after combat")
+-- Incomplete progress survives reload; explicit skip/completion is respected.
+D.ShowSetup(3); local saved=D.db
+local E={}; ConverseDB=saved
+assert(loadfile("Core.lua"))("Converse",E); assert(loadfile("UI.lua"))("Converse",E); assert(loadfile("Runtime.lua"))("Converse",E)
+E.HandleEvent("ADDON_LOADED","Converse"); E.HandleEvent("PLAYER_ENTERING_WORLD")
+check(E.wizard:IsShown() and E.setupPage==3,"reload resumes saved unfinished step")
+click(E.wizard,"Skip setup")
+local F={}; ConverseDB=E.db
+assert(loadfile("Core.lua"))("Converse",F); assert(loadfile("UI.lua"))("Converse",F); assert(loadfile("Runtime.lua"))("Converse",F)
+F.HandleEvent("ADDON_LOADED","Converse"); F.HandleEvent("PLAYER_ENTERING_WORLD")
+check(not F.wizard:IsShown() and not F.pendingSetup,"explicit skip prevents repeated first-run prompts")
 print("PASS: "..n.." mocked UI/runtime checks (not in-game observation)")

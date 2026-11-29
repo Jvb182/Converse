@@ -7,10 +7,10 @@ Converse works on its own. It owns its windows and leaves Blizzard, FlareUI, and
 ## Start here
 
 1. Install the release ZIP so `Interface/AddOns/Converse/Converse.toc` exists. Enable Converse at character selection.
-2. Type `/converse` to open the guided setup. Choose interruptions, position a sample card, optionally configure a service, then try a safe test message.
+2. First-run setup opens after entering the world, outside combat. Type `/converse` or click the minimap launcher to resume if you close it. Choose interruptions, position a sample card, optionally configure a service, then try a safe test message.
 3. Open the conversation inbox from `/converse` or the minimap launcher. Right-click the launcher for settings. An optional inbox binding is available in the game's keybinding settings.
 
-Whispers and character-name mentions work without offering a service. Setup can be skipped and replayed from settings. No keybinding is taken automatically.
+Whispers and character-name mentions work without offering a service. Setup can be skipped and replayed using the **Setup** button at the top of the inbox or Settings. Unfinished setup remembers your step across reloads; explicit Skip or Finish stops automatic prompts. No keybinding is taken automatically.
 
 Settings replaces the inbox while you configure Converse. Use the **Inbox** button to return to your selected conversation; setup also opens as its own main view.
 

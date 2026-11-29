@@ -251,13 +251,17 @@ function C.RefreshInbox()
     finishBody(d)
 end
 function C.ToggleInbox(key)
+    if not C.db.setupComplete then C.ShowSetup(C.db.setupStep); return end
     if C.inbox:IsShown() and not key then C.inbox:Hide(); return end
     if key then C.selected=key end
     showPanel(C.inbox)
     C.RefreshInbox()
 end
 function C.ShowSetup(page)
-    C.setupPage=page or 1; showPanel(C.wizard); local b=C.wizard.body; clear(b)
+    C.db.setupStep=math.max(1,math.min(4,tonumber(page) or 1))
+    if InCombatLockdown and InCombatLockdown() then C.pendingSetup=true; return end
+    C.pendingSetup=nil
+    C.setupPage=C.db.setupStep; showPanel(C.wizard); local b=C.wizard.body; clear(b)
     C.wizard.progress:SetText("SETUP  "..C.setupPage.." / 4  -  "..({"Welcome","Your space","Optional services","Try it"})[C.setupPage])
     if C.setupPage==1 then
         label(b,"Welcome to Converse")
@@ -297,6 +301,7 @@ function C.CreateUI()
     end); f:Hide()
     local inbox=frame("Frame",UIParent,820,560); C.inbox=inbox; inbox:SetPoint("CENTER"); inbox:SetFrameStrata("DIALOG"); movable(inbox)
     text(inbox,"Converse",22,-20,220,22); text(inbox,"Conversations stay here for this session.",22,-50,520,12)
+    button(inbox,"Setup",490,-18,100,function() C.ShowSetup(1) end)
     button(inbox,"Settings",600,-18,100,function() C.OpenSettings() end); button(inbox,"Close",710,-18,90,function() inbox:Hide() end)
     C.inboxFilter="All"; local filter=button(inbox,"All",22,-79,210,function()
         local options={"All","New","Replied","Dismissed","Possible Leads"}; local idx=1; for i,v in ipairs(options) do if C.inboxFilter==v then idx=i%#options+1 end end; C.inboxFilter=options[idx]; C.inbox.filter.label:SetText(C.inboxFilter); C.RefreshInbox()
@@ -305,6 +310,7 @@ function C.CreateUI()
     inbox.people=canvas(inbox,224,420,22,-120); inbox.detail=canvas(inbox,530,420,264,-120); inbox:Hide()
     local settings=frame("Frame",UIParent,820,600); C.settings=settings; settings:SetPoint("CENTER"); settings:SetFrameStrata("DIALOG"); movable(settings)
     text(settings,"Converse / Settings",22,-20,550,22); text(settings,"Changes save automatically. Scroll the panel for more options.",22,-52,650,12)
+    button(settings,"Setup",490,-18,100,function() C.ShowSetup(1) end)
     button(settings,"Inbox",600,-18,100,function() C.ToggleInbox() end)
     button(settings,"Close",710,-18,90,function() settings:Hide() end)
     settings.tabs={}; for i,cat in ipairs({"Conversations","Attention","Services","Appearance","Test & Help"}) do settings.tabs[cat]=button(settings,cat,20,-92-(i-1)*40,160,function() C.RenderSettings(cat) end) end

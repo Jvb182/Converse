@@ -1,4 +1,4 @@
-# Converse 0.1.1 verification
+# Converse 0.1.2 verification
 
 ## Client evidence
 
@@ -18,7 +18,13 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **144 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 77 mocked UI/runtime checks, and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **189 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 122 mocked UI/runtime checks (including registration checks across simulated reloads), and 19 independent product regressions. Manifest dependencies and implicit-loader keybinding XML validation also passed. PowerShell parsing validated the installer syntax. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.1.2 first-run correction
+
+The owner reported missing automatic setup and finding its replay action buried in Settings. First-run scheduling now waits for entering the world instead of opening during add-on loading. Opening the inbox through its command, minimap, or keybinding resumes unfinished setup, and the current step is saved across reloads. Explicit Skip and Finish still stop automatic prompting. Both inbox and settings headers now expose a Setup button directly.
+
+Mocked regressions cover the startup lifecycle, first-open routing, minimap resumption, both visible Setup buttons, combat deferral, saved-step resumption across reloads, and respect for an explicit skip. The revised startup experience still requires an in-game check.
 
 ## 0.1.1 navigation correction
 
