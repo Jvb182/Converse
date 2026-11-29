@@ -16,7 +16,7 @@ Settings replaces the inbox while you configure Converse. Use the **Inbox** butt
 
 ## Conversations and attention
 
-The inbox groups session messages by player, including realm when supplied. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
+The inbox groups session messages by player, including realm when supplied. Both character and Battle.net whispers are captured. Battle.net conversations retain full display names and use account IDs separately from character identities; replies open the native Battle.net composer. The thread keeps incoming and outgoing whispers together and retains the original public request. New, Replied, Possible, and Dismissed distinguish work you may still want to act on.
 
 One Focus card shows the important message, its sender and category, and actions to whisper, open the conversation, or dismiss. Hover pauses expiry. Raid warnings take priority; interrupted work remains queued. Profession requests received during combat enter the inbox quietly, followed by one summary after combat.
 
@@ -49,6 +49,8 @@ Appearance includes five full themes (Charcoal, Midnight, Light, Parchment, High
 Attention, services, conversation retention, minimap visibility, card position, timing, and drafts remain configurable. Preview safely before using live chat. Appearance reset preserves offers, attention rules, conversations, and card position. Preferences save automatically.
 
 **Privacy:** conversation and public-message history, sender identities, unread activity, and the alert queue are session-only. Reloading clears them. Only preferences and configured services persist in `ConverseDB`. Development fixtures contain invented messages, never captured account chat.
+
+If a message is missing, `/converse diagnostics` reports event subscriptions, received-event counts, capture state, the game's last whisper transport, and error status locally. It does not print sender names or message contents and requires no custom-script permission. Messages already in normal-chat scrollback before reload are not imported into Converse.
 
 ## Development
 

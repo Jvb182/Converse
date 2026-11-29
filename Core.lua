@@ -1,6 +1,6 @@
 local _, C = ...
 C = C or {}; Converse = C
-C.VERSION = "0.2.0"
+C.VERSION = "0.2.1"
 local function copy(v)
     if type(v) ~= "table" then return v end
     local n = {}; for k,x in pairs(v) do n[k]=copy(x) end; return n
@@ -63,7 +63,10 @@ function C.Match(event,services,availability)
 end
 function C.Classify(e,db,player)
     if not db.enabled then return {classification="ignored",reason="Converse is paused",alert=false} end
-    if C.IsSelf(e.sender,player) then return {classification="ignored",reason="Your own message",alert=false} end
+    local bnet=e.transport=="bnet" or e.event=="CHAT_MSG_BN_WHISPER" or e.event=="CHAT_MSG_BN_WHISPER_INFORM"
+    if not bnet and C.IsSelf(e.sender,player) then return {classification="ignored",reason="Your own message",alert=false} end
+    if e.event=="CHAT_MSG_BN_WHISPER_INFORM" then return {classification="outgoing",reason="Battle.net whisper sent",alert=false} end
+    if e.event=="CHAT_MSG_BN_WHISPER" then return {classification="conversation",reason="Direct Battle.net whisper",alert=db.whispers,priority=2} end
     if e.event=="CHAT_MSG_WHISPER_INFORM" then return {classification="outgoing",reason="Whisper sent",alert=false} end
     if e.event=="CHAT_MSG_WHISPER" then return {classification="conversation",reason="Direct whisper",alert=db.whispers,priority=2} end
     if e.event=="CHAT_MSG_RAID_WARNING" then return {classification="warning",reason="Raid warning",alert=db.raid,priority=3} end
@@ -140,17 +143,22 @@ function C.Process(session,e)
     local r=C.Classify(e,session.db,session.player)
     if r.classification=="ignored" then return r end
     local now=e.time or 0
-    local stamp=e.lineID and e.lineID~=0 and (e.event..":"..tostring(e.lineID)) or nil
+    local bnet=e.transport=="bnet" or e.event=="CHAT_MSG_BN_WHISPER" or e.event=="CHAT_MSG_BN_WHISPER_INFORM"
+    local key=e.senderKey or (bnet and (e.bnetAccountID and "bn:"..tostring(e.bnetAccountID) or "bn:name:"..C.Identity(e.sender)) or C.Identity(e.sender))
+    if key=="" then return r end
+    local stamp=e.lineID and e.lineID~=0 and (e.event..":"..key..":"..tostring(e.lineID)) or nil
     if stamp and session.seen[stamp] then return {classification="duplicate",alert=false,reason="Already received this chat line"} end
     if stamp then
         session.seen[stamp]=true; session.seenOrder[#session.seenOrder+1]=stamp
         if #session.seenOrder>500 then session.seen[table.remove(session.seenOrder,1)]=nil end
     end
-    local key=C.Identity(e.sender); if key=="" then return r end
     local t=session.threads[key]
     if not t then
         t={key=key,sender=e.sender,messages={},requests={},status="New",unread=0}; session.threads[key]=t; session.order[#session.order+1]=key
     end
+    t.transport=bnet and "bnet" or e.transport or "character"
+    t.bnetAccountID=e.bnetAccountID or t.bnetAccountID
+    if e.sender and e.sender~="" then t.sender=e.sender end
     t.updated=now; t.last=e.text; t.kind=r.classification
     if r.classification=="strong" or r.classification=="possible" then
         local id=r.service.id; local old=t.requests[id]
@@ -173,7 +181,7 @@ function C.Process(session,e)
         if r.classification=="strong" and session.combat and session.db.quietCombat then session.deferred[key]=true
         else
             session.serial=session.serial+1
-            C.Enqueue(session,{key=key,sender=e.sender,text=e.text,kind=r.classification,priority=r.priority or 1,serial=session.serial,time=now,reason=r.reason,service=r.service})
+            C.Enqueue(session,{key=key,sender=e.sender,text=e.text,kind=r.classification,priority=r.priority or 1,serial=session.serial,time=now,reason=r.reason,service=r.service,transport=t.transport,bnetAccountID=t.bnetAccountID})
         end
     end
     return r,t

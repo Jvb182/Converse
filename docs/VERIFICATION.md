@@ -1,4 +1,4 @@
-# Converse 0.2.0 verification
+# Converse 0.2.1 verification
 
 ## Client evidence
 
@@ -18,7 +18,15 @@ python scripts/package.py
 
 The test runner uses independent Lua 5.1 runtimes for core/session tests and mocked UI/runtime tests. The packager verifies all manifest files, exact ZIP membership, CRC integrity, and byte-for-byte equality with the source. The installer repeats tests and package verification, backs up an existing installation, and verifies copied file hashes.
 
-Release result: **453 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 139 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, and 153 appearance checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+Release result: **496 checks passed under Lua 5.1**: 48 matcher/event-engine checks, 156 mocked UI/runtime checks (including registration checks across simulated reloads), 19 independent product regressions, 94 profession-template/matching checks, 153 appearance checks, and 26 whisper-transport checks. Manifest dependencies and implicit-loader keybinding XML validation also passed. Mocked WoW frames do not establish real rendering, real event delivery, or server behavior.
+
+## 0.2.1 Battle.net whisper correction
+
+The owner reported cyan full-name whispers in normal chat while Converse stayed empty. Runtime only subscribed to character whisper events. The fix subscribes to Battle.net incoming/outgoing events as well, keeps account identity separate from character identity, and passes transport metadata through threads and Focus cards. The native Battle.net composer receives the complete display-name target; no slash command splits a first/last name. Only actual outgoing events change New to Replied.
+
+Offline checks cover raw event-frame delivery (including account ID at argument 13), composer draft/cancel semantics, repeated delivery, display-name changes, same-name different accounts, character/account separation, and diagnostics privacy. Event errors are counted and surfaced locally rather than failing silently. `/converse diagnostics` reports counts and transport types without printing sender names or message bodies. Native chat scrollback is not imported.
+
+The native composer behavior follows the capability-checked client API pattern in [Blizzard chat source](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua). A fresh real Battle.net whisper and reply remain the live smoke test; no external chat is sent by the test harness.
 
 ## 0.2.0 guided setup, appearance, and professions
 

@@ -8,6 +8,7 @@ local function obj(kind,parent,name)
 end
 function methods:SetScript(k,v) self.scripts[k]=v end
 function methods:RegisterEvent(e) check(not self.events[e],"duplicate event registration "..e); self.events[e]=true end
+function methods:IsEventRegistered(e) return self.events[e] or false end
 function methods:CreateFontString() return obj("FontString",self) end
 function methods:CreateTexture() return obj("Texture",self) end
 function methods:GetThumbTexture() return obj("Texture",self) end
@@ -126,6 +127,28 @@ C.minimap.scripts.OnClick(C.minimap,"LeftButton")
 check(C.inbox:IsShown() and not C.settings:IsShown() and not C.wizard:IsShown(),"minimap inbox replaces settings")
 C.HandleEvent("CHAT_MSG_CHANNEL","WTB Arcanite xmute","Buyer-Other","", "Trade",nil,nil,nil,nil,"Trade",nil,44)
 check(#C.session.order==1,"event duplicate no extra person")
+-- Battle.net is a separate event transport, with multi-word display names.
+local bnTarget,bnDraft,bnFocus
+local bnBox={SetText=function(_,value) bnDraft=value end,SetFocus=function() bnFocus=true end}
+ChatFrameUtil.SendBNetTell=function(name) bnTarget=name end
+ChatFrameUtil.GetActiveWindow=function() return bnBox end
+ChatFrameUtil.GetLastTellTarget=function() return "Private Name", "BN_WHISPER" end
+check(C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER") and C.eventFrame:IsEventRegistered("CHAT_MSG_BN_WHISPER_INFORM"),"both Battle.net events subscribed")
+C.eventFrame.scripts.OnEvent(C.eventFrame,"CHAT_MSG_BN_WHISPER","Hello there","Friend Example","",nil,nil,nil,nil,nil,nil,nil,901,nil,12345,false)
+local bn=C.session.threads["bn:12345"]
+check(bn and bn.sender=="Friend Example" and bn.transport=="bnet","raw BN event captures full display name without realm suffix")
+check(bn.status=="New" and C.receivedCounts.CHAT_MSG_BN_WHISPER==1,"raw BN event recorded and counted")
+C.OpenWhisper(bn.sender,"An editable draft",bn)
+check(bnTarget=="Friend Example" and bnDraft=="An editable draft" and bnFocus,"Battle.net reply uses native composer, not slash name parsing")
+check(bn.status=="New","opening native BN composer does not mark replied")
+C.eventFrame.scripts.OnEvent(C.eventFrame,"CHAT_MSG_BN_WHISPER_INFORM","My reply","Friend Example","",nil,nil,nil,nil,nil,nil,nil,902,nil,12345,false)
+check(bn.status=="Replied" and #bn.messages==2,"raw outgoing BN event joins same account thread")
+local diagnosticLines={}; DEFAULT_CHAT_FRAME.AddMessage=function(_,line) diagnosticLines[#diagnosticLines+1]=line end
+SlashCmdList.CONVERSE("diagnostics")
+local diagnosticText=table.concat(diagnosticLines,"\n")
+check(diagnosticText:find("BN_WHISPER",1,true) and diagnosticText:find("listening, received 1",1,true),"built-in diagnostics show live transport subscriptions and counts")
+check(not diagnosticText:find("Friend Example",1,true) and not diagnosticText:find("Private Name",1,true) and not diagnosticText:find("Hello there",1,true),"diagnostics omit sender names and message text")
+check(not C.db.receivedCounts and not C.db.eventErrors,"transport diagnostics remain session-only")
 local before=#C.session.order; C.OpenSettings("Test & Help")
 click(C.settings.body,"Advanced: test a specific message")
 click(C.settings.body,"Check what Converse would do")

@@ -303,7 +303,7 @@ function C.RefreshInbox()
     local b=C.inbox.people; clear(b)
     local list={}; for _,key in ipairs(C.session.order) do local t=C.session.threads[key]; if C.inboxFilter=="All" or t.status==C.inboxFilter then list[#list+1]=t end end
     table.sort(list,function(a,b) return a.updated>b.updated end)
-    if #list==0 then label(b,"No conversations yet.",true); label(b,"Whispers and mentions appear here. Enable optional services in Settings to find buyer requests.",true) end
+    if #list==0 then label(b,"No conversations yet.",true); label(b,"Messages received since this login or reload appear here, including character and Battle.net whispers. Earlier chat is not imported.",true) end
     for _,t in ipairs(list) do
         local key=t.key
         rowButton(b,t.sender..(t.unread>0 and "  ("..t.unread..")" or ""),function() C.selected=key; t.unread=0; C.RefreshInbox() end)
@@ -312,8 +312,8 @@ function C.RefreshInbox()
     finishBody(b)
     local d=C.inbox.detail; clear(d); local t=C.session.threads[C.selected or ""]
     if t then
-        label(d,t.sender); label(d,t.status.."  |  Session only",true)
-        rowButton(d,"Whisper "..t.sender,function() C.OpenWhisper(t.sender,t.service and t.service.draft or "") end)
+        label(d,t.sender); label(d,t.status.."  |  "..(t.transport=="bnet" and "Battle.net" or "Character").."  |  Session only",true)
+        rowButton(d,"Whisper "..t.sender,function() C.OpenWhisper(t.sender,t.service and t.service.draft or "",t) end)
         rowButton(d,t.status=="Dismissed" and "Reopen conversation" or "Dismiss conversation",function()
             if t.status=="Dismissed" then t.status="New" else C.Dismiss(C.session,t.key) end; C.RefreshInbox(); C.RefreshFocus()
         end)
@@ -413,7 +413,7 @@ function C.CreateUI()
     f.head=text(f,"",15,-66,350,14); f.head:SetHeight(36)
     f.original=text(f,"",15,-106,350,14); f.original:SetHeight(42)
     f.footer=text(f,"Full message and history in inbox",15,-150,270,10)
-    f.whisper=button(f,"Whisper",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "") end end)
+    f.whisper=button(f,"Whisper",14,-176,76,function() local item=C.preview or C.session.current; if item and not C.preview then C.OpenWhisper(item.sender,item.service and item.service.draft or "",item) end end)
     f.view=button(f,"Open inbox",98,-176,104,function() if not C.preview and C.session.current then C.ToggleInbox(C.session.current.key) end end)
     f.dismiss=button(f,"Dismiss",210,-176,76,C.DismissFocus)
     local function hover(value) C.focusHovered=value end

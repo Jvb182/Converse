@@ -3,6 +3,7 @@ BINDING_HEADER_CONVERSE="Converse"
 BINDING_NAME_CONVERSE_INBOX="Open conversation inbox"
 BINDING_NAME_CONVERSE_DISMISS="Dismiss current Focus card"
 local groups={CHAT_MSG_SAY="say",CHAT_MSG_YELL="yell",CHAT_MSG_PARTY="party",CHAT_MSG_PARTY_LEADER="party",CHAT_MSG_RAID="raid",CHAT_MSG_RAID_LEADER="raid",CHAT_MSG_RAID_WARNING="raid",CHAT_MSG_GUILD="guild",CHAT_MSG_OFFICER="officer",CHAT_MSG_INSTANCE_CHAT="instance",CHAT_MSG_INSTANCE_CHAT_LEADER="instance",CHAT_MSG_CHANNEL="channel",CHAT_MSG_WHISPER="whisper",CHAT_MSG_WHISPER_INFORM="outgoing"}
+groups.CHAT_MSG_BN_WHISPER="whisper"; groups.CHAT_MSG_BN_WHISPER_INFORM="outgoing"
 local function log(s) if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff40d9bfConverse:|r "..s) end end
 local function canonical(sender)
     sender=tostring(sender or "")
@@ -13,11 +14,23 @@ local function canonical(sender)
     return sender
 end
 C.CanonicalSender=canonical
-function C.OpenWhisper(sender,draft)
+function C.OpenWhisper(sender,draft,target)
     -- Opening a composer is deliberately not a session transition. Only the
     -- server's outgoing-whisper event marks a thread Replied.
-    if not sender or sender=="" or sender:find("[%s/|\r\n]") then log("Cannot open a whisper for that sender."); return false end
+    if type(sender)~="string" or sender=="" or sender:find("[/|%c]") then log("Cannot open a whisper for that sender."); return false end
     draft=tostring(draft or ""):gsub("[\r\n]"," ")
+    if target and target.transport=="bnet" then
+        local sendTell=ChatFrameUtil and ChatFrameUtil.SendBNetTell or ChatFrame_SendBNetTell
+        if sendTell then
+            local ok=pcall(sendTell,sender)
+            local getBox=ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
+            local box=ok and getBox and getBox()
+            if box then box:SetText(draft); box:SetFocus(); return true end
+        end
+        log("Battle.net reply box unavailable. Use the game's Reply key for this conversation."); return false
+    end
+    -- Never parse a multi-word name as a slash-command recipient.
+    if sender:find("%s") then log("Use the game's Reply key for this recipient."); return false end
     local command="/w "..sender.." "..draft
     local opener=ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
     if opener then
@@ -30,6 +43,19 @@ function C.OpenWhisper(sender,draft)
         if ok and box then box:SetText(draft); box:SetFocus(); return true end
     end
     log("The whisper composer is unavailable. Use /w "..sender.." manually."); return false
+end
+function C.Diagnostics()
+    local counts=C.receivedCounts or {}
+    log("Version "..C.VERSION.." | capture "..(C.db.enabled and "on" or "paused").." | "..#C.session.order.." conversations since reload")
+    for _,event in ipairs({"CHAT_MSG_WHISPER","CHAT_MSG_BN_WHISPER","CHAT_MSG_WHISPER_INFORM","CHAT_MSG_BN_WHISPER_INFORM"}) do
+        local supported=C.eventFrame.IsEventRegistered and C.eventFrame:IsEventRegistered(event)
+        log(event..": "..(supported and "listening" or "not registered")..", received "..(counts[event] or 0))
+    end
+    local getTell=ChatFrameUtil and ChatFrameUtil.GetLastTellTarget
+    if getTell then local ok,_,kind=pcall(getTell); if ok then log("Game's last received whisper type: "..tostring(kind or "none")) end end
+    log("Event errors: "..(C.eventErrors or 0).." | last result: "..tostring(C.lastClassification or "no chat received"))
+    if C.lastEventError then log("Last error location: "..(C.lastEventError:match("([%w_./\\-]+%.lua:%d+):") or "unknown")) end
+    log("History starts at reload; older normal-chat lines are not imported. Diagnostics contain no message text or sender names.")
 end
 local function placeMinimap()
     local b=C.minimap; if not b or not Minimap then return end
@@ -74,6 +100,7 @@ function C.HandleEvent(event,...)
         if ...~=addon or C.db then return end
         ConverseDB=C.Preferences(ConverseDB); C.db=ConverseDB
         C.session=C.NewSession(C.db,canonical(UnitName("player")))
+        C.receivedCounts={}
         C.CreateUI(); C.CreateMinimap()
         SlashCmdList.CONVERSE=function(command)
             command=(command or ""):lower():gsub("^%s+",""):gsub("%s+$","")
@@ -81,6 +108,7 @@ function C.HandleEvent(event,...)
             elseif command=="setup" then C.ShowSetup(1)
             elseif command=="test" then C.OpenSettings("Test & Help")
             elseif command=="preview" then C.Preview()
+            elseif command=="diagnostics" or command=="status" then C.Diagnostics()
             else C.ToggleInbox() end
         end
         SLASH_CONVERSE1="/converse"
@@ -97,9 +125,15 @@ function C.HandleEvent(event,...)
         if C.pendingSetup and not C.session.combat then C.ShowSetup(C.db.setupStep) end; return
     end
     if not groups[event] then return end
+    C.receivedCounts[event]=(C.receivedCounts[event] or 0)+1
     local message,sender,_,channel,_,_,_,_,channelName,_,lineID=...
+    local bnet=event=="CHAT_MSG_BN_WHISPER" or event=="CHAT_MSG_BN_WHISPER_INFORM"
+    local accountID=bnet and tonumber((select(13,...))) or nil
+    local display=bnet and tostring(sender or "") or canonical(sender)
+    local key=bnet and ("bn:"..(accountID and tostring(accountID) or "name:"..C.Identity(display))) or nil
     local before=C.session.current
-    C.Process(C.session,{event=event,text=message,sender=canonical(sender),channel=channelName or channel or "",group=groups[event],lineID=lineID,time=GetTime(),combat=C.session.combat})
+    local result=C.Process(C.session,{event=event,text=message,sender=display,senderKey=key,transport=bnet and "bnet" or "character",bnetAccountID=accountID,channel=channelName or channel or "",group=groups[event],lineID=lineID,time=GetTime(),combat=C.session.combat})
+    C.lastClassification=result.classification
     C.RefreshFocus(); C.RefreshInbox()
     if C.db.sound and C.session.current and C.session.current~=before and not C.preview and PlaySound then pcall(PlaySound,3081,"Master") end
 end
@@ -111,4 +145,10 @@ for event in pairs(groups) do
     local ok=pcall(events.RegisterEvent,events,event)
     if not ok then C.unsupportedEvents=C.unsupportedEvents or {}; C.unsupportedEvents[#C.unsupportedEvents+1]=event end
 end
-events:SetScript("OnEvent",function(_,event,...) C.HandleEvent(event,...) end)
+events:SetScript("OnEvent",function(_,event,...)
+    local ok,err=pcall(C.HandleEvent,event,...)
+    if not ok then
+        C.eventErrors=(C.eventErrors or 0)+1; C.lastEventError=tostring(err)
+        if C.eventErrors==1 then log("An event could not be processed. Use /converse diagnostics for its status.") end
+    end
+end)
