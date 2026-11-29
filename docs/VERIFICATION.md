@@ -28,6 +28,8 @@ Offline checks cover raw event-frame delivery (including account ID at argument 
 
 The native composer behavior follows the capability-checked client API pattern in [Blizzard chat source](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua). A fresh real Battle.net whisper and reply remain the live smoke test; no external chat is sent by the test harness.
 
+Live observation after installing and reloading 0.2.1: new real incoming whispers appeared in normal chat and as a Converse Focus card with the sender's full display name. Message contents and sender identity are intentionally omitted here. Automation sent no chat; interaction stopped when the owner began typing a reply. Native composer targeting and outgoing-Replied behavior have offline coverage but were not independently exercised in that live check.
+
 ## 0.2.0 guided setup, appearance, and professions
 
 The owner found the raw tester form in setup confusing and requested broader customization and support for all professions. Setup now uses friendly scenario buttons, plain outcomes, a labeled sample card, and a direct Open my inbox finish action. Raw sender/channel/event fields live in the optional advanced tester. Samples leave real history, queue, status, and sound untouched.
